@@ -6,19 +6,18 @@
 
 const BOT_ID = 'bot';
 const BOT_NAME = '🤖 진행봇';
-const MAX_NUDGES = 6;
+const MAX_NUDGES = 5;
 const LATE_TEXTS = [
   (names) => `😴 ${names}님… 모두 기다리고 있어요!`,
   (names) => `📣 ${names}님! 결정 버튼을 눌러 주세요`,
   (names) => `🐢 ${names}님, 조금만 서둘러 주세요~`,
 ];
 
-// step번째 재촉을 보낼 시각 (라운드 시작부터 ms). 제한 시간 20초면 약 10·17·20·27·33·40초.
+// step번째 재촉을 보낼 시각 (라운드 시작부터 ms). 제한 시간 20초면 15·20·약 27·약 33·40초.
 function nudgeAt(step, roundMs) {
-  if (step === 0) return roundMs * 0.5;
-  if (step === 1) return roundMs * (5 / 6);
-  if (step === 2) return roundMs;
-  return roundMs * (1 + (step - 2) / 3);
+  if (step === 0) return roundMs * 0.75;
+  if (step === 1) return roundMs;
+  return roundMs * (1 + (step - 1) / 3);
 }
 
 function nameList(players) {
@@ -28,9 +27,8 @@ function nameList(players) {
 
 function nudgeText(step, names, secondsLeft) {
   if (step === 0) return `⏰ ${secondsLeft}초 남았어요! ${names}님, 기술을 골라 주세요`;
-  if (step === 1) return `🔥 ${secondsLeft}초 남았어요! ${names}님 서둘러요!`;
-  if (step === 2) return `⌛ 시간 끝! ${names}님 빨리 눌러 주세요 🙏`;
-  return LATE_TEXTS[(step - 3) % LATE_TEXTS.length](names);
+  if (step === 1) return `⌛ 시간 끝! ${names}님 빨리 눌러 주세요 🙏`;
+  return LATE_TEXTS[(step - 2) % LATE_TEXTS.length](names);
 }
 
 // 보낼 재촉이 있으면 채팅 메시지를, 없으면 null을 돌려준다. 같은 재촉은 한 번만 보낸다.
