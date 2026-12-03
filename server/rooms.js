@@ -66,6 +66,8 @@ function createRoom(creatorSecret) {
     lastResult: null,
     ranking: null,
     revealedAt: null,
+    roundStartedAt: null, // 이번 라운드 선택 시간이 시작된 때 (제한 시간 표시·진행봇)
+    nudgeStep: 0,
     chatSeq: 0, // 채팅 메시지 번호 (server/chat.js)
   };
   rooms.set(room.code, room);
@@ -74,6 +76,10 @@ function createRoom(creatorSecret) {
 
 function getRoom(code) {
   return rooms.get(normalizeCode(code)) || null;
+}
+
+function allRooms() {
+  return [...rooms.values()];
 }
 
 function count() {
@@ -199,6 +205,7 @@ module.exports = {
   createRoom,
   getRoom,
   count,
+  allRooms,
   deleteRoom,
   findPlayer,
   findPlayerBySecret,

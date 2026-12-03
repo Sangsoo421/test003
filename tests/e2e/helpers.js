@@ -5,6 +5,7 @@ const { test: base, expect } = require('@playwright/test');
 
 const FAST = 'http://localhost:3310'; // 연출 1.2초, 나감 유예 2.5초, 방 정리 3초
 const REAL = 'http://localhost:3311'; // 실제 기본값 (연출 4.5초, 유예 30초, 방 정리 30분)
+const TIMER = 'http://localhost:3312'; // FAST와 같고 라운드 제한 시간만 6초 (진행봇 재촉: 3·5·6·8초…)
 const FAST_TIMING = { revealMs: 1200, graceMs: 2500, ttlMs: 3000 };
 
 const DEVICE_KEYS = ['viewport', 'userAgent', 'deviceScaleFactor', 'isMobile', 'hasTouch'];
@@ -177,4 +178,4 @@ function decorate(page, { name, context, base: baseUrl }) {
   });
 }
 
-module.exports = { test, expect, FAST, REAL, FAST_TIMING, NAMES };
+module.exports = { test, expect, FAST, REAL, TIMER, FAST_TIMING, NAMES };

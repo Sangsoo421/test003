@@ -1,30 +1,54 @@
 'use strict';
 
-// 참가자 채팅 (캐릭터 옆 말풍선). 메시지를 검증·정리만 하고 보관하지 않는다. 소켓·타이머는 다루지 않는다.
-const CHAT_MAX = 100; // 메시지 최대 글자 수 (이모지도 1자)
-const RATE_WINDOW_MS = 5000; // 이 시간 동안
-const RATE_MAX = 5; // 최대 이만큼 보낼 수 있다
+// 참가자 채팅 (캐릭터 옆 말풍선). 직접 입력은 없고, 정해진 빠른 말만 보낼 수 있다.
+// 메시지를 검증만 하고 보관하지 않는다. 소켓·타이머는 다루지 않는다.
 
-// 제어 문자·서식 문자(너비 없는 공백, 방향 제어 등)를 지우고 공백을 하나로 모은다.
-// 이모지를 잇는 ZWJ(U+200D)는 남긴다.
-function normalizeChatText(text) {
-  if (typeof text !== 'string' || text.length > CHAT_MAX * 4) return '';
-  return text
-    .normalize('NFC')
-    .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ')
-    .replace(/(?!‍)\p{Cf}/gu, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+// 아래 세 목록은 public/app.js의 같은 이름 목록과 같아야 한다 (tests/game.test.js가 확인).
+// 게임 중 플레이어가 쓰는 빠른 말
+const QUICK_CHATS = Object.freeze([
+  '🙅 쏘지 마세요!',
+  '🛡️ 막을 거예요~',
+  '🔆 기 모으는 중…',
+  '🙏 살려 주세요',
+  '💥 파 간다!',
+  '🎯 나이스 샷!',
+  '⏰ 빨리빨리!',
+  '😂 ㅋㅋㅋㅋ',
+  '😱 헉!',
+  '🤝 굿 게임!',
+]);
+// 아웃됐거나 관전 중인 사람에게 보여 주는 빠른 말
+const SPECTATOR_CHATS = Object.freeze([
+  '👀 구경할게요',
+  '📣 힘내세요!',
+  '🍿 꿀잼이에요',
+  '😭 다음 판엔 꼭!',
+  '🎯 나이스 샷!',
+  '😂 ㅋㅋㅋㅋ',
+  '😱 헉!',
+  '🤝 굿 게임!',
+]);
+// 이모지 하나로 보내는 반응 (말풍선이 크게, 짧게 뜬다)
+const REACTIONS = Object.freeze(['👍', '😂', '😱', '😡', '👏']);
+// 화면에 보여 주는 목록과 상관없이, 서버는 세 목록 중 하나에 있는 말이면 받는다.
+const ALLOWED = new Set([...QUICK_CHATS, ...SPECTATOR_CHATS, ...REACTIONS]);
+// 버튼만 누르면 되니 도배가 쉬워 제한을 좁게 둔다: 3초에 2개까지.
+const RATE_WINDOW_MS = 3000; // 이 시간 동안
+const RATE_MAX = 2; // 최대 이만큼 보낼 수 있다
+
+// 빠른 말 목록에 있는 문구면 그 문구, 아니면 null.
+function parseQuickChat(text) {
+  if (typeof text !== 'string' || text.length > 40) return null;
+  const normalized = text.normalize('NFC').trim();
+  return ALLOWED.has(normalized) ? normalized : null;
 }
 
 // 보낼 수 있으면 { message }, 아니면 { error }.
 // player.chatTimes는 서버만 보관한다 (publicState는 허용 목록 필드만 내보낸다).
 function addMessage(room, player, rawText, now = Date.now()) {
   if (!player || player.left) return { error: '방에 참가해 있지 않습니다.' };
-  const text = normalizeChatText(rawText);
-  // ZWJ만 남은 경우처럼 보이는 글자가 없으면 거부한다.
-  if (!text.replace(/‍/g, '').trim()) return { error: '메시지를 입력해 주세요.' };
-  if ([...text].length > CHAT_MAX) return { error: `메시지는 ${CHAT_MAX}자까지 보낼 수 있어요.` };
+  const text = parseQuickChat(rawText);
+  if (!text) return { error: '정해진 빠른 말만 보낼 수 있어요.' };
   const recent = (player.chatTimes || []).filter((t) => now - t < RATE_WINDOW_MS);
   if (recent.length >= RATE_MAX) return { error: '메시지를 너무 빨리 보내고 있어요. 잠시 뒤에 보내 주세요.' };
   player.chatTimes = [...recent, now];
@@ -39,4 +63,4 @@ function addMessage(room, player, rawText, now = Date.now()) {
   return { message };
 }
 
-module.exports = { CHAT_MAX, RATE_MAX, RATE_WINDOW_MS, normalizeChatText, addMessage };
+module.exports = { QUICK_CHATS, SPECTATOR_CHATS, REACTIONS, RATE_MAX, RATE_WINDOW_MS, parseQuickChat, addMessage };

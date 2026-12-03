@@ -58,15 +58,18 @@ const STATUS_TRACK = {
 
 // 결과 공개 연출 단계 (F-19). 전체 길이(revealMs)에 대한 비율로 나눈다.
 // ① 카운트다운 → ② 기술 공개 → ③ 공격 이펙트(날아감 → 맞음) → ④ 아웃 표시
+// 공개 연출 단계 (전체 길이 비율). 카운트다운은 짧게, 공격·명중 장면은 길게 보여 준다 (전체는 F-19대로 5초 미만).
 const REVEAL_PHASES = [
-  { name: 'count3', until: 0.13 },
-  { name: 'count2', until: 0.26 },
-  { name: 'count1', until: 0.39 },
-  { name: 'skills', until: 0.58 },
-  { name: 'attacks', until: 0.72 },
-  { name: 'impact', until: 0.86 },
+  { name: 'count3', until: 0.08 },
+  { name: 'count2', until: 0.16 },
+  { name: 'count1', until: 0.24 },
+  { name: 'skills', until: 0.44 },
+  { name: 'attacks', until: 0.62 },
+  { name: 'impact', until: 0.82 },
   { name: 'outs', until: 1 },
 ];
+// '느리게 다시 보기': 카운트다운 없이 기술 공개부터, 이 배수만큼 느리게 (내 화면에서만)
+const REPLAY_SPEED = 2;
 const PHASE_ORDER = [...REVEAL_PHASES.map((p) => p.name), 'done'];
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -116,8 +119,9 @@ const state = {
   rulesOpen: false,
   currentScreen: null,
   pick: { round: 0, skill: null, targetId: null }, // 결정 전에 고르고 있는 기술
-  reveal: { key: null, phase: null, timer: null },
+  reveal: { key: null, phase: null, timer: null, timeline: null, replaying: false },
   celebratedKey: null, // 승리 연출을 이미 보여준 게임
+  timer: { round: null, code: null, deadline: 0, total: 60000 }, // 라운드 제한 시간 (performance.now 기준 마감 시각)
 };
 
 const socket = io({ auth: { playerId: state.playerId } });
@@ -532,6 +536,69 @@ function renderRound(room) {
   $('submit-progress').textContent = `선택 완료 ${done} / ${alive.length}명`;
   $('btn-reveal').disabled = done < alive.length; // F-16
   $('btn-force').hidden = done === alive.length; // F-17
+  syncRoundTimer(room);
+}
+
+// ---------- 라운드 제한 시간 ----------
+// 서버가 보낸 경과 시간으로 마감 시각을 정한다. 같은 라운드의 상태가 다시 와도 마감 시각은 그대로 둔다.
+// 시간이 지나도 자동으로 진행하지 않는다 (진행은 호스트가 한다).
+function syncRoundTimer(room) {
+  const t = state.timer;
+  if (room.roundElapsedMs == null || !room.roundMs) return;
+  if (t.round === room.round && t.code === room.code) return;
+  state.timer = {
+    round: room.round,
+    code: room.code,
+    total: room.roundMs,
+    deadline: performance.now() + room.roundMs - room.roundElapsedMs,
+  };
+  renderRoundTimer();
+}
+
+function renderRoundTimer() {
+  if (!state.room || state.room.status !== 'choosing') return;
+  const { deadline, total } = state.timer;
+  const leftMs = Math.max(0, deadline - performance.now());
+  const left = Math.ceil(leftMs / 1000);
+  const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  const box = $('round-timer');
+  const over = leftMs <= 0;
+  const urgent = !over && left <= 10;
+  // 색만으로 구분하지 않게 글자와 아이콘도 바꾼다.
+  const text = over ? '⌛ 시간 초과 · 아직 고를 수 있어요' : urgent ? `⏰ ${clock} 서둘러요!` : `⏱️ ${clock}`;
+  if ($('round-timer-text').textContent !== text) $('round-timer-text').textContent = text;
+  box.classList.toggle('is-urgent', urgent);
+  box.classList.toggle('is-over', over);
+  box.setAttribute('aria-label', over ? '제한 시간 초과' : `남은 시간 ${left}초`);
+  $('round-timer-fill').style.width = `${(leftMs / total) * 100}%`;
+}
+
+setInterval(renderRoundTimer, 250);
+
+// ---------- 진동 ----------
+// 안드로이드 크롬 등 navigator.vibrate를 지원하는 기기에서만 울린다 (아이폰 사파리는 지원하지 않음).
+const VIBRATE = {
+  hit: [220, 80, 320], // 내가 맞아서 아웃
+  guard: [60], // 파 등 공격을 막거나 피하거나 상쇄됨 (내가 쏜 것 또는 나를 노린 것)
+  nudge: [80, 60, 80], // 진행봇이 나를 재촉
+};
+
+function vibrate(kind) {
+  try {
+    if (typeof navigator.vibrate === 'function') navigator.vibrate(VIBRATE[kind]);
+  } catch {
+    // 진동을 막은 브라우저는 조용히 넘어간다.
+  }
+}
+
+// 이번 결과에서 나와 관련된 진동 종류. 맞았으면 강한 진동, 막기·피하기·상쇄면 약한 진동.
+function myImpact(result, myId) {
+  if (!myId) return null;
+  const mine = result.attacks.filter((a) => a.attackerId === myId || a.targetId === myId);
+  if (mine.some((a) => a.targetId === myId && a.outcome === 'hit')) return 'hit';
+  const guarded = ['blocked', 'dodged', 'clash', 'overpowered', 'absorbed'];
+  if (mine.some((a) => guarded.includes(a.outcome))) return 'guard';
+  return null;
 }
 
 function renderChoice(room, self) {
@@ -626,10 +693,30 @@ $('force-confirm').addEventListener('click', () => {
 });
 
 // ---------- 결과 공개 (S-06, F-18~F-21) ----------
-function phaseAt(elapsed, total) {
-  const ratio = elapsed / total;
-  const phase = REVEAL_PHASES.find((p) => ratio < p.until);
+// timeline: { total(ms), phases: [{ name, until(비율) }] }
+function phaseAt(elapsed, timeline) {
+  const ratio = elapsed / timeline.total;
+  const phase = timeline.phases.find((p) => ratio < p.until);
   return phase ? phase.name : 'done';
+}
+
+// 한 단계의 길이 (ms)
+function phaseMs(timeline, name) {
+  const i = timeline.phases.findIndex((p) => p.name === name);
+  if (i < 0) return 0;
+  const from = i === 0 ? 0 : timeline.phases[i - 1].until;
+  return (timeline.phases[i].until - from) * timeline.total;
+}
+
+function replayTimeline(revealMs) {
+  const start = REVEAL_PHASES.find((p) => p.name === 'count1').until;
+  return {
+    total: revealMs * (1 - start) * REPLAY_SPEED,
+    phases: REVEAL_PHASES.filter((p) => !p.name.startsWith('count')).map((p) => ({
+      name: p.name,
+      until: (p.until - start) / (1 - start),
+    })),
+  };
 }
 
 function phaseReached(name) {
@@ -639,6 +726,35 @@ function phaseReached(name) {
 function stopReveal() {
   clearInterval(state.reveal.timer);
   state.reveal.timer = null;
+  state.reveal.replaying = false;
+}
+
+// 단계가 바뀔 때마다 다시 그리고 효과를 낸다. 끝나면(done) 멈춘다.
+function runTimeline(timeline, startedAt) {
+  state.reveal.timeline = timeline;
+  const currentPhase = () => phaseAt(performance.now() - startedAt, timeline);
+  state.reveal.phase = currentPhase();
+  state.reveal.timer = setInterval(() => {
+    const phase = currentPhase();
+    if (phase === state.reveal.phase) return;
+    state.reveal.phase = phase;
+    if (phase === 'done') stopReveal();
+    render();
+    onPhaseEnter(phase, state.room, timeline);
+  }, 30);
+}
+
+// '느리게 다시 보기' (내 화면에서만). 카운트다운 없이 기술 공개부터 느리게 다시 재생한다.
+// 진행에는 영향이 없고, 호스트가 다음으로 넘어가면 바로 멈춘다.
+function startReplay() {
+  const room = state.room;
+  if (!room || room.status !== 'revealing' || state.reveal.phase !== 'done') return;
+  stopReveal();
+  $('arena-fx').replaceChildren();
+  runTimeline(replayTimeline(room.revealMs), performance.now());
+  state.reveal.replaying = true;
+  render();
+  onPhaseEnter(state.reveal.phase, room, state.reveal.timeline);
 }
 
 // 서버가 보낸 경과 시간 기준으로 재생해, 모든 기기가 같은 순서·시간으로 본다.
@@ -649,24 +765,14 @@ function startReveal(room) {
   stopReveal();
   state.reveal.key = key;
   const startedAt = performance.now() - (room.revealElapsedMs || 0);
-  const total = room.revealMs;
-  const currentPhase = () => phaseAt(performance.now() - startedAt, total);
   // 첫 단계는 지금 그리는 render()가 그대로 쓰고, 이후 단계가 바뀔 때마다 다시 그린다.
-  state.reveal.phase = currentPhase();
-  if (state.reveal.phase === 'done') return;
+  runTimeline({ total: room.revealMs, phases: REVEAL_PHASES }, startedAt);
+  if (state.reveal.phase === 'done') return stopReveal();
   if (state.reveal.phase === 'count3') Sound.play('count');
-  state.reveal.timer = setInterval(() => {
-    const phase = currentPhase();
-    if (phase === state.reveal.phase) return;
-    state.reveal.phase = phase;
-    if (phase === 'done') stopReveal();
-    render();
-    onPhaseEnter(phase, state.room, total);
-  }, 30);
 }
 
 // 단계가 실제로 바뀌는 순간에만 효과음과 날아가는 이펙트를 낸다.
-function onPhaseEnter(phase, room, total) {
+function onPhaseEnter(phase, room, timeline) {
   if (!room || room.status !== 'revealing') return;
   const result = room.lastResult;
   if (phase.startsWith('count')) Sound.play('count');
@@ -675,14 +781,16 @@ function onPhaseEnter(phase, room, total) {
     Sound.play('reveal');
     if (genki) {
       Sound.play('genkiCharge');
-      chargeGenki(result, total * 0.19);
+      chargeGenki(result, phaseMs(timeline, 'skills'));
     }
   }
   if (phase === 'attacks' && result.attacks.length) {
     Sound.play(genki ? 'genkiLaunch' : 'attack');
-    launchProjectiles(result, total * 0.14);
+    launchProjectiles(result, phaseMs(timeline, 'attacks'));
   }
   if (phase === 'impact') {
+    const impact = myImpact(result, room.you);
+    if (impact && !state.reveal.replaying) vibrate(impact); // 다시 보기 때는 진동하지 않는다
     if (genki) Sound.play('genkiBoom');
     else if (result.attacks.some((a) => a.outcome === 'hit')) Sound.play('hit');
     else if (result.attacks.length) Sound.play('block');
@@ -883,6 +991,8 @@ function renderArena(room) {
             impacts.appendChild(el('span', '🌕 원기옥', 'impact impact-hit impact-genki'));
           } else {
             impacts.appendChild(el('span', IMPACT_LABEL[atk.outcome], `impact impact-${atk.outcome}`));
+            // 누가 무엇으로 노렸는지
+            impacts.appendChild(el('span', `← ${nameOf(atk.attackerId)}의 ${atk.skill}`, 'impact-from'));
           }
         }
         card.appendChild(impacts);
@@ -898,6 +1008,186 @@ function renderArena(room) {
     }
     cards.appendChild(card);
   }
+  drawArrows(showImpact ? result : null);
+}
+
+// ---------- 공격 화살표 (명중 단계부터 끝까지 남는다) ----------
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const ARROW_COLOR = {
+  hit: 'var(--danger)',
+  blocked: 'var(--skill-mak)',
+  dodged: 'var(--skill-sun)',
+  clash: 'var(--accent)',
+  overpowered: 'var(--accent)',
+  no_effect: 'var(--text-muted)',
+  absorbed: 'var(--accent)',
+};
+
+function svg(name, attrs) {
+  const node = document.createElementNS(SVG_NS, name);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  return node;
+}
+
+// 화살표는 카드 뒤에 그려 이름·표시 글자를 가리지 않는다 (캐릭터 그림이 선 끝을 덮음).
+// 공격한 사람 → 대상으로 휘어진 화살표. 바로 옆 카드를 가로지르지 않게 휘고, 서로 쏜 두 화살표는 반대쪽으로 휜다.
+// 서로를 겨눠 상쇄된 공격은 곧은 선 하나와 가운데 ⚡로 그린다. 결과 아이콘을 화살표 위에 붙인다 (색만으로 구분하지 않음).
+function drawArrows(result) {
+  const layer = $('arena-lines');
+  layer.replaceChildren();
+  if (!result) return;
+  const box = $('arena').getBoundingClientRect();
+  layer.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
+  const R = 32; // 캐릭터 반지름 + 여백
+  const drawnClash = new Set();
+  for (const atk of result.attacks) {
+    if (atk.skill === ULTIMATE) continue; // 원기옥은 무대 전체 연출과 카드 표시로 보여 준다
+    const a = cardCenter(atk.attackerId);
+    const b = cardCenter(atk.targetId);
+    if (!a || !b) continue;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy);
+    if (len < R * 2) continue;
+    const ux = dx / len;
+    const uy = dy / len;
+    const color = ARROW_COLOR[atk.outcome] || 'var(--text)';
+    const g = svg('g', { class: `arrow arrow-${atk.outcome}` });
+    if (atk.outcome === 'clash') {
+      const pair = [atk.attackerId, atk.targetId].sort().join('|');
+      if (drawnClash.has(pair)) continue;
+      drawnClash.add(pair);
+      g.appendChild(svg('line', { x1: a.x + ux * R, y1: a.y + uy * R, x2: b.x - ux * R, y2: b.y - uy * R, stroke: color }));
+      appendArrowLabel(g, (a.x + b.x) / 2, (a.y + b.y) / 2, '⚡', color);
+      layer.appendChild(g);
+      continue;
+    }
+    // 진행 방향의 왼쪽으로 휜다. 서로 쏜 화살표는 방향이 반대라 자연히 반대쪽으로 갈라진다.
+    const bend = Math.min(60, len * 0.22);
+    const cx = (a.x + b.x) / 2 + uy * bend;
+    const cy = (a.y + b.y) / 2 - ux * bend;
+    const sx = a.x + ux * R;
+    const sy = a.y + uy * R;
+    // 끝점: 대상 쪽에서 곡선의 접선 방향으로 R만큼 물러난 곳
+    const tx = b.x - cx;
+    const ty = b.y - cy;
+    const tl = Math.hypot(tx, ty) || 1;
+    const ex = b.x - (tx / tl) * R;
+    const ey = b.y - (ty / tl) * R;
+    g.appendChild(svg('path', { d: `M ${sx} ${sy} Q ${cx} ${cy} ${ex} ${ey}`, stroke: color }));
+    // 화살촉
+    const hx = tx / tl;
+    const hy = ty / tl;
+    const size = 11;
+    const p1 = `${ex},${ey}`;
+    const p2 = `${ex - hx * size - hy * size * 0.6},${ey - hy * size + hx * size * 0.6}`;
+    const p3 = `${ex - hx * size + hy * size * 0.6},${ey - hy * size - hx * size * 0.6}`;
+    g.appendChild(svg('polygon', { points: `${p1} ${p2} ${p3}`, fill: color, class: 'arrow-head' }));
+    // 결과 아이콘: 곡선의 70% 지점 (대상 쪽)
+    const t = 0.7;
+    const lx = (1 - t) * (1 - t) * sx + 2 * (1 - t) * t * cx + t * t * ex;
+    const ly = (1 - t) * (1 - t) * sy + 2 * (1 - t) * t * cy + t * t * ey;
+    appendArrowLabel(g, lx, ly, IMPACT_LABEL[atk.outcome].split(' ')[0], color);
+    layer.appendChild(g);
+  }
+}
+
+function appendArrowLabel(g, x, y, icon, color) {
+  g.appendChild(svg('circle', { cx: x, cy: y, r: 13, fill: 'var(--surface)', stroke: color, class: 'arrow-badge' }));
+  const text = svg('text', { x, y: y + 1, 'text-anchor': 'middle', 'dominant-baseline': 'middle', class: 'arrow-icon' });
+  text.textContent = icon;
+  g.appendChild(text);
+}
+
+// 화면 크기가 바뀌면 화살표 위치를 다시 잡는다.
+let arrowResizeFrame = null;
+window.addEventListener('resize', () => {
+  if (arrowResizeFrame || !state.room || state.room.status !== 'revealing') return;
+  arrowResizeFrame = requestAnimationFrame(() => {
+    arrowResizeFrame = null;
+    render();
+  });
+});
+
+// ---------- 내 결과 한 줄 ----------
+// 연출이 끝나면 '나에게 무슨 일이 있었는지'를 맨 위에 크게 보여 준다. 이번 라운드에 참가하지 않았으면 null.
+// 이름 뒤에는 '님'을 붙여 받침에 따라 조사가 틀리지 않게 한다. 기술 이름은 모두 받침이 없어 '를·가·와'를 쓴다.
+function myResult(result, myId) {
+  const mine = result.actions.find((a) => a.playerId === myId);
+  if (!mine) return null;
+  const q = (skill) => `'${skill}'`;
+  const incoming = result.attacks.filter((a) => a.targetId === myId);
+  const outgoing = result.attacks.filter((a) => a.attackerId === myId && a.skill !== ULTIMATE);
+  const out = result.eliminated.includes(myId);
+  const details = [];
+  if (result.forced.includes(myId)) details.push("⏳ 선택하지 않아 '막'으로 처리됐어요");
+
+  let tone;
+  let main;
+  const hits = incoming.filter((a) => a.outcome === 'hit');
+  if (out) {
+    tone = 'out';
+    const genki = hits.filter((a) => a.skill === ULTIMATE);
+    if (genki.length && mine.skill === ULTIMATE) main = '🌕 원기옥끼리 충돌! 모두 휩쓸려 아웃';
+    else if (genki.length) main = `🌕 ${genki.map((a) => `${nameOf(a.attackerId)}님`).join(', ')}의 원기옥에 휩쓸려 아웃!`;
+    else main = `😵 ${hits.map((a) => `${nameOf(a.attackerId)}님의 ${q(a.skill)}`).join(', ')}에 맞아 아웃!`;
+  } else if (mine.skill === ULTIMATE) {
+    tone = 'win';
+    const n = result.attacks.filter((a) => a.attackerId === myId && a.outcome === 'hit').length;
+    main = `🌕 원기옥 발동! ${n}명을 쓸어버렸어요`;
+  } else if (outgoing.some((a) => a.outcome === 'hit')) {
+    tone = 'win';
+    main = `💥 ${outgoing.filter((a) => a.outcome === 'hit').map((a) => `${nameOf(a.targetId)}님`).join(', ')}을 맞혔어요!`;
+  } else if (incoming.length && incoming.every((a) => a.outcome === 'clash')) {
+    tone = 'safe';
+    main = '⚡ 서로 상쇄돼 무사해요!';
+  } else if (incoming.length) {
+    tone = 'safe';
+    main = '🛡️ 공격을 막아 살아남았어요!';
+  } else {
+    tone = 'calm';
+    main = '😌 아무도 나를 노리지 않았어요';
+  }
+
+  for (const a of outgoing) {
+    const t = `${nameOf(a.targetId)}님`;
+    const s = q(a.skill);
+    const line = {
+      hit: `💥 내 ${s} → ${t} 명중!`,
+      blocked: `🛡️ 내 ${s}를 ${t}이 막았어요`,
+      dodged: `💨 내 ${s}를 ${t}이 피했어요`,
+      clash: `⚡ 내 ${s}와 ${t}의 ${s}가 서로 상쇄됐어요`,
+      overpowered: `🔥 내 ${s}가 ${t}의 '에'에 밀렸어요`,
+      no_effect: `🌀 내 ${s}는 ${t}에게 효과가 없었어요 ('순'을 쓴 사람만 아웃)`,
+      absorbed: `🌕 내 ${s}가 ${t}의 원기옥에 흡수됐어요`,
+    }[a.outcome];
+    if (line) details.push(line);
+  }
+  for (const a of incoming) {
+    if (a.skill === ULTIMATE || a.outcome === 'hit' || a.outcome === 'clash') continue; // 위에서 이미 말함
+    const f = `${nameOf(a.attackerId)}님`;
+    const s = q(a.skill);
+    const line = {
+      blocked: `🛡️ ${f}의 ${s}를 막았어요`,
+      dodged: `💨 ${f}의 ${s}를 피했어요`,
+      overpowered: `🔥 ${f}의 ${s}를 내 '에'로 이겨냈어요`,
+      no_effect: `😌 ${f}의 ${s}는 효과가 없었어요`,
+      absorbed: `🌕 ${f}의 ${s}를 원기옥이 흡수했어요`,
+    }[a.outcome];
+    if (line) details.push(line);
+  }
+  if (mine.skill === '아' && !out) details.push('🔆 기를 1개 모았어요');
+  return { tone, main, details };
+}
+
+function renderMyResult(result, show) {
+  const box = $('my-result');
+  const info = show && state.room ? myResult(result, state.room.you) : null;
+  box.hidden = !info;
+  if (!info) return;
+  box.className = `my-result is-${info.tone}`;
+  $('my-result-main').textContent = info.main;
+  $('my-result-details').replaceChildren(...info.details.map((d) => el('li', d)));
 }
 
 function renderReveal(room) {
@@ -932,13 +1222,19 @@ function renderReveal(room) {
   $('reveal-caption').textContent = caption;
 
   const done = phase === 'done';
-  $('reveal-summary').hidden = !done;
-  if (done) renderSummary(result);
+  // 다시 보는 중에도 요약·내 결과·다음 버튼은 그대로 둔다.
+  const settled = done || state.reveal.replaying;
+  $('reveal-summary').hidden = !settled;
+  if (settled) renderSummary(result);
+  renderMyResult(result, settled);
+  $('btn-replay').hidden = !settled;
+  $('btn-replay').disabled = state.reveal.replaying;
+  $('btn-replay').textContent = state.reveal.replaying ? '🔁 다시 보는 중…' : '🔁 느리게 다시 보기';
   $('reveal-title').textContent = `라운드 ${result.round} 결과`;
   $('btn-next').textContent = result.gameOver ? '🏆 최종 결과 보기' : '다음 라운드';
-  $('btn-next').disabled = !done;
-  $('btn-next').hidden = !room.isHost || !done;
-  $('next-wait').hidden = room.isHost || !done;
+  $('btn-next').disabled = !settled;
+  $('btn-next').hidden = !room.isHost || !settled;
+  $('next-wait').hidden = room.isHost || !settled;
 }
 
 function impactText(result, casters) {
@@ -977,6 +1273,7 @@ function renderSummary(result) {
 }
 
 $('btn-next').addEventListener('click', () => emit('round:next'));
+$('btn-replay').addEventListener('click', startReplay);
 
 // ---------- 게임 종료 (S-07, F-27~F-28) ----------
 const MEDALS = { 1: '🥇', 2: '🥈', 3: '🥉' };
@@ -1048,11 +1345,11 @@ $('btn-to-lobby').addEventListener('click', () => emit('game:lobby'));
 // ---------- 채팅 (캐릭터 옆 말풍선) ----------
 // 보낸 말은 지금 화면에 보이는 그 사람의 캐릭터(대기실 목록, 상태창, 결과 무대, 순위) 옆에 잠깐 떠오른다.
 // 말풍선은 #chat-bubbles 고정 레이어에 두고, 화면이 다시 그려지거나 스크롤돼도 매 프레임 캐릭터 위치를 따라간다.
-const CHAT_MAX = 100;
 const bubbles = new Map(); // 공개 ID → { el, until }
 let bubbleFrame = null;
 
 function bubbleDuration(text) {
+  if (REACTIONS.includes(text)) return 3000; // 이모지 반응은 짧게
   return Math.min(9000, 4000 + [...text].length * 90);
 }
 
@@ -1061,7 +1358,7 @@ function resetChat() {
   cancelAnimationFrame(bubbleFrame);
   bubbleFrame = null;
   $('chat-bubbles').replaceChildren();
-  setChatOpen(false, { focus: false });
+  applyChatOpen(false); // 방을 떠날 때 숨길 뿐, 사용자가 고른 열림/숨김 설정은 바꾸지 않는다
 }
 
 // 캐릭터 이미지에 붙이는 표시. 말풍선이 이 위치를 찾아 붙는다.
@@ -1136,6 +1433,8 @@ function showBubble(message) {
   if (old) old.el.remove();
   const mine = Boolean(state.room) && message.playerId === state.room.you;
   const bubble = el('div', undefined, mine ? 'chat-bubble is-mine' : 'chat-bubble');
+  if (message.bot) bubble.classList.add('is-bot');
+  if (REACTIONS.includes(message.text)) bubble.classList.add('is-emoji');
   bubble.dataset.player = message.playerId;
   bubble.appendChild(el('span', message.nickname, 'chat-bubble-name'));
   bubble.appendChild(el('span', message.text, 'chat-bubble-text'));
@@ -1147,18 +1446,26 @@ function showBubble(message) {
 }
 
 // 방에 참가한 사람에게만 채팅 버튼을 보여준다.
+// 빠른 말 줄은 방에 참가해 있는 동안 화면 아래에 늘 떠 있다. 💬·✕로 숨기면 그 선택을 기억한다 (dbg.chatBar).
 function renderChatButton() {
   const member = Boolean(state.room && state.room.you);
   $('btn-chat').hidden = !member;
-  if (!member && !$('chat-bar').hidden) setChatOpen(false, { focus: false });
+  const open = member && readStorage('dbg.chatBar') !== 'off';
+  applyChatOpen(open);
+  if (member) renderQuickChats();
 }
 
-function setChatOpen(open, { focus = true } = {}) {
+function applyChatOpen(open) {
   $('chat-bar').hidden = !open;
   document.body.classList.toggle('chat-open', open);
   $('btn-chat').setAttribute('aria-expanded', String(open));
+}
+
+function setChatOpen(open, { focus = true } = {}) {
+  writeStorage('dbg.chatBar', open ? 'on' : 'off');
+  applyChatOpen(open);
   if (!focus) return;
-  if (open) $('input-chat').focus({ preventScroll: true });
+  if (open) $('chat-reactions').querySelector('button').focus({ preventScroll: true });
   else $('btn-chat').focus({ preventScroll: true });
 }
 
@@ -1168,25 +1475,86 @@ $('chat-bar').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') setChatOpen(false);
 });
 
-$('chat-bar').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const input = $('input-chat');
-  const text = input.value.trim();
-  if (!text) return;
-  if ([...text].length > CHAT_MAX) return toast(`메시지는 ${CHAT_MAX}자까지 보낼 수 있어요.`);
-  $('btn-chat-send').disabled = true;
-  socket.emit('chat:send', { text }, (res) => {
-    $('btn-chat-send').disabled = false;
-    if (!res || !res.ok) return toast((res && res.error) || '메시지를 보내지 못했습니다.');
-    input.value = '';
-    input.focus({ preventScroll: true });
-  });
-});
-
 socket.on('chat:message', ({ code, message } = {}) => {
   if (code !== state.code || !message) return;
   showBubble(message);
+  // 진행봇이 나를 재촉하면 짧게 두 번 진동한다.
+  const you = state.room && state.room.you;
+  if (message.bot && you && Array.isArray(message.targets) && message.targets.includes(you)) vibrate('nudge');
 });
+
+// ---------- 빠른 말 ----------
+// 채팅은 직접 입력 없이 빠른 말로만 한다. 누르면 바로 말풍선으로 보내진다.
+// 세 목록은 server/chat.js의 같은 이름 목록과 같아야 한다. 서버는 목록에 없는 말을 거부한다.
+// 게임 중 플레이어가 쓰는 빠른 말
+const QUICK_CHATS = [
+  '🙅 쏘지 마세요!',
+  '🛡️ 막을 거예요~',
+  '🔆 기 모으는 중…',
+  '🙏 살려 주세요',
+  '💥 파 간다!',
+  '🎯 나이스 샷!',
+  '⏰ 빨리빨리!',
+  '😂 ㅋㅋㅋㅋ',
+  '😱 헉!',
+  '🤝 굿 게임!',
+];
+
+// 아웃됐거나 관전 중일 때 보여 주는 빠른 말
+const SPECTATOR_CHATS = [
+  '👀 구경할게요',
+  '📣 힘내세요!',
+  '🍿 꿀잼이에요',
+  '😭 다음 판엔 꼭!',
+  '🎯 나이스 샷!',
+  '😂 ㅋㅋㅋㅋ',
+  '😱 헉!',
+  '🤝 굿 게임!',
+];
+
+// 이모지 하나로 보내는 반응
+const REACTIONS = ['👍', '😂', '😱', '😡', '👏'];
+
+function sendQuick(btn, text) {
+  btn.disabled = true;
+  socket.emit('chat:send', { text }, (res) => {
+    btn.disabled = false;
+    if (!res || !res.ok) toast((res && res.error) || '메시지를 보내지 못했습니다.');
+  });
+}
+
+function quickButton(text, className, label) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = className;
+  btn.textContent = text;
+  if (label) btn.setAttribute('aria-label', label);
+  btn.addEventListener('click', () => sendQuick(btn, text));
+  return btn;
+}
+
+const REACTION_LABELS = { '👍': '좋아요', '😂': '웃겨요', '😱': '놀라워요', '😡': '화나요', '👏': '박수' };
+for (const emoji of REACTIONS) {
+  $('chat-reactions').insertBefore(quickButton(emoji, 'chat-react-btn', `${REACTION_LABELS[emoji]} 반응 보내기`), $('btn-chat-close'));
+}
+
+// 게임 중에 아웃됐거나(F-26) 관전 중(F-05)이면 응원·구경 문구로 바꾼다.
+function isWatching(room) {
+  const self = room && room.players.find((p) => p.id === room.you);
+  if (!self || !self.playing) return false;
+  const inGame = room.status === 'choosing' || room.status === 'revealing';
+  return inGame && (!self.inGame || !self.alive);
+}
+
+function renderQuickChats() {
+  const watching = isWatching(state.room);
+  const box = $('chat-quick');
+  if (box.dataset.set === (watching ? 'watch' : 'play')) return;
+  box.dataset.set = watching ? 'watch' : 'play';
+  box.setAttribute('aria-label', watching ? '관전용 빠른 말 (누르면 바로 보내요)' : '빠른 말 (누르면 바로 보내요)');
+  box.replaceChildren(...(watching ? SPECTATOR_CHATS : QUICK_CHATS).map((t) => quickButton(t, 'chat-quick-btn')));
+  box.scrollLeft = 0;
+}
 
 // ---------- 서버 상태 반영 ----------
 function render() {

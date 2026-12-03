@@ -230,7 +230,13 @@
     <section id="screen-round" class="screen" aria-labelledby="round-title" hidden>
       <div class="round-head">
         <h2 id="round-title" tabindex="-1">라운드</h2>
-        <p class="my-ki" aria-label="내 기 개수"><span class="ki-dot" aria-hidden="true"></span>내 기 <strong id="my-ki">0</strong>개</p>
+        <p class="my-ki" aria-label="모은 기 개수"><span class="ki-dot" aria-hidden="true"></span>모은 기 <strong id="my-ki">0</strong>개</p>
+      </div>
+
+      <!-- 라운드 제한 시간. 지나도 자동으로 진행하지 않고, 진행봇이 재촉만 한다. -->
+      <div id="round-timer" class="round-timer" role="timer" aria-live="off">
+        <span id="round-timer-text" class="round-timer-text">⏱️ 1:00</span>
+        <span class="round-timer-bar" aria-hidden="true"><span id="round-timer-fill" class="round-timer-fill"></span></span>
       </div>
 
       <p id="out-notice" class="notice notice-out" hidden><strong>아웃되었습니다.</strong> 남은 사람들의 대결을 관전해요.</p>
@@ -264,12 +270,20 @@
     <!-- S-06 결과 공개 -->
     <section id="screen-reveal" class="screen" aria-labelledby="reveal-title" hidden>
       <h2 id="reveal-title" tabindex="-1">결과 공개</h2>
+      <!-- 연출이 끝나면 나에게 무슨 일이 있었는지 크게 보여 준다 -->
+      <div id="my-result" class="my-result" hidden>
+        <p id="my-result-main" class="my-result-main"></p>
+        <ul id="my-result-details" class="my-result-details"></ul>
+      </div>
       <div class="arena" id="arena">
         <div id="arena-cards" class="arena-cards"></div>
+        <!-- 공격 화살표: 공격한 사람 → 대상, 결과 아이콘 포함 (명중 단계부터 끝까지 남음) -->
+        <svg id="arena-lines" class="arena-lines" aria-hidden="true"></svg>
         <div id="arena-fx" class="arena-fx" aria-hidden="true"></div>
         <div id="reveal-stage" class="reveal-stage" aria-hidden="true"></div>
       </div>
       <p id="reveal-caption" class="reveal-caption" aria-live="polite"></p>
+      <button type="button" id="btn-replay" class="btn btn-secondary" hidden>🔁 느리게 다시 보기</button>
       <div id="reveal-summary" class="card stack" hidden>
         <h3>라운드 요약</h3>
         <ul id="summary-list" class="summary-list"></ul>
@@ -306,12 +320,14 @@
   </main>
 
   <!-- 참가자 채팅: 보낸 말은 화면에 보이는 그 사람 캐릭터 옆에 말풍선으로 잠깐 뜬다 -->
-  <form id="chat-bar" class="chat-bar" novalidate hidden>
-    <label for="input-chat" class="sr-only">말풍선으로 보낼 말</label>
-    <input id="input-chat" class="input" type="text" autocomplete="off" maxlength="100" placeholder="내 캐릭터 옆에 띄울 말 (100자까지)" enterkeyhint="send">
-    <button type="submit" id="btn-chat-send" class="btn btn-primary">보내기</button>
-    <button type="button" id="btn-chat-close" class="btn btn-ghost" aria-label="채팅 닫기">✕</button>
-  </form>
+  <!-- 채팅은 빠른 말로만 한다 (직접 입력 없음). 방에 있는 동안 화면 아래에 늘 떠 있고, 누르면 바로 보내진다.
+       1줄: 이모지 반응(REACTIONS)과 숨기기 / 2줄: 빠른 말(QUICK_CHATS, 아웃·관전 중이면 SPECTATOR_CHATS) -->
+  <aside id="chat-bar" class="chat-bar" aria-label="빠른 채팅" hidden>
+    <div id="chat-reactions" class="chat-reactions" role="group" aria-label="이모지 반응">
+      <button type="button" id="btn-chat-close" class="btn btn-ghost chat-hide" aria-label="빠른 말 숨기기">✕</button>
+    </div>
+    <div id="chat-quick" class="chat-quick" role="group" aria-label="빠른 말 (누르면 바로 보내요)"></div>
+  </aside>
   <div id="chat-bubbles" class="chat-bubbles" aria-hidden="true"></div>
   <p id="chat-live" class="sr-only" aria-live="polite"></p>
 
