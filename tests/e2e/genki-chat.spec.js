@@ -105,13 +105,12 @@ test('@smoke 채팅: 보낸 말이 모두의 화면에서 내 캐릭터 옆 말�
   await expect(A.locator('#btn-chat')).toBeVisible();
   await A.click('#btn-chat');
   await expect(A.locator('#chat-bar')).toBeVisible();
-  await A.fill('#input-chat', '안녕 <b>모두</b>');
-  await A.press('#input-chat', 'Enter');
-  await expect(A.locator('#input-chat')).toHaveValue('');
+  // 직접 입력칸은 없고 빠른 말만 있다
+  await expect(A.locator('#input-chat')).toHaveCount(0);
+  await A.locator('.chat-quick-btn', { hasText: '쏘지 마세요' }).click();
   // 모두의 화면(보낸 사람 포함)에서 A 캐릭터 옆에
   for (const p of players) await bubbleNextToAvatar(p, A, '#lobby-players');
-  await expect(B.locator(`.chat-bubble[data-player="${A.pid}"] .chat-bubble-text`)).toHaveText('안녕 <b>모두</b>'); // 글자 그대로
-  await expect(B.locator('#chat-bubbles b')).toHaveCount(0);
+  await expect(B.locator(`.chat-bubble[data-player="${A.pid}"] .chat-bubble-text`)).toHaveText('🙅 쏘지 마세요!');
   await expect(A.locator('.chat-bubble.is-mine')).toHaveCount(1);
   await expect(B.locator('.chat-bubble.is-mine')).toHaveCount(0);
   // 말풍선은 누르기를 막지 않는다
@@ -126,15 +125,13 @@ test('@smoke 채팅: 보낸 말이 모두의 화면에서 내 캐릭터 옆 말�
   await game.start(players);
   // 게임 중: 상태창의 캐릭터 옆
   await C.click('#btn-chat');
-  await C.fill('#input-chat', '파 조심해');
-  await C.click('#btn-chat-send');
+  await C.locator('.chat-quick-btn', { hasText: '파 간다' }).click();
   await bubbleNextToAvatar(B, C, '#status-panel');
   await B.screenshot({ path: path.join(SHOT_DIR, `chat-round-${test.info().project.name}.png`) });
   // 같은 사람이 다시 말하면 말풍선이 바뀐다 (쌓이지 않음)
-  await C.fill('#input-chat', '농담이야');
-  await C.press('#input-chat', 'Enter');
+  await C.locator('.chat-quick-btn', { hasText: 'ㅋㅋㅋㅋ' }).click();
   await expect(B.locator(`.chat-bubble[data-player="${C.pid}"]`)).toHaveCount(1);
-  await expect(B.locator(`.chat-bubble[data-player="${C.pid}"]`)).toContainText('농담이야');
+  await expect(B.locator(`.chat-bubble[data-player="${C.pid}"]`)).toContainText('😂 ㅋㅋㅋㅋ');
   // 캐릭터가 안 보이는 화면(룰 안내)에서는 이름을 붙여 띄운다
   await B.click('#btn-rules');
   await expect(B.locator(`.chat-bubble[data-player="${C.pid}"]`)).toHaveClass(/is-floating/);
@@ -143,21 +140,23 @@ test('@smoke 채팅: 보낸 말이 모두의 화면에서 내 캐릭터 옆 말�
   await expect(C.locator('#chat-bar')).toBeHidden();
 });
 
-test('채팅: 서버는 빈·너무 긴 메시지, 방 밖 사람, 도배를 거부', async ({ game }) => {
+test('채팅: 서버는 빠른 말이 아닌 말(직접 입력·HTML·빈 값), 방 밖 사람, 도배를 거부', async ({ game }) => {
   const { host: A, code } = await game.lobby(2);
   expect((await A.emitAck('chat:send', { text: '   ' })).ok).toBe(false);
   expect((await A.emitAck('chat:send', { text: '​' })).ok).toBe(false);
   expect((await A.emitAck('chat:send', { text: 'x'.repeat(101) })).ok).toBe(false);
   expect((await A.emitAck('chat:send', { text: { toString: 'x' } })).ok).toBe(false);
-  for (let i = 0; i < 5; i++) expect((await A.emitAck('chat:send', { text: `m${i}` })).ok).toBe(true);
-  expect((await A.emitAck('chat:send', { text: '도배' })).ok).toBe(false);
+  expect((await A.emitAck('chat:send', { text: '안녕 <b>모두</b>' })).ok).toBe(false);
+  expect((await A.emitAck('chat:send', { text: '직접 쓴 말' })).ok).toBe(false);
+  for (let i = 0; i < 5; i++) expect((await A.emitAck('chat:send', { text: '😱 헉!' })).ok).toBe(true);
+  expect((await A.emitAck('chat:send', { text: '😱 헉!' })).ok).toBe(false);
 
   // 입장 화면에만 있는 사람(참가 전)은 채팅을 보내지도 받지도 못한다.
   const outsider = await game.player('밖');
   await outsider.goto(`${outsider.baseUrl}/room/${code}`);
   await outsider.waitScreen('screen-join');
   await expect(outsider.locator('#btn-chat')).toBeHidden();
-  expect((await outsider.emitAck('chat:send', { text: '몰래' })).ok).toBe(false);
-  expect(outsider.frames_.some((f) => f.payload.includes('m0'))).toBe(false);
+  expect((await outsider.emitAck('chat:send', { text: '🤝 굿 게임!' })).ok).toBe(false);
+  expect(outsider.frames_.some((f) => f.payload.includes('헉'))).toBe(false);
   await expect(outsider.locator('.chat-bubble')).toHaveCount(0);
 });

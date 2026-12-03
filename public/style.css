@@ -1907,7 +1907,7 @@ legend {
   bottom: 0;
   z-index: 40;
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: var(--sp-2);
   width: 100%;
   max-width: var(--content);
@@ -1922,16 +1922,6 @@ legend {
   display: none;
 }
 
-.chat-row {
-  display: flex;
-  gap: var(--sp-2);
-}
-
-.chat-bar .input {
-  flex: 1;
-  min-width: 0;
-}
-
 /* 빠른 말: 한 줄로 두고 줄 안에서만 옆으로 넘긴다 (페이지에는 가로 스크롤이 생기지 않음). */
 .chat-quick {
   display: flex;
@@ -1939,8 +1929,14 @@ legend {
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
-  margin: 0 calc(-1 * var(--sp-4));
-  padding: 0 var(--sp-4);
+  flex: 1;
+  min-width: 0;
+  margin-left: calc(-1 * var(--sp-4));
+  padding-left: var(--sp-4);
+}
+
+.chat-bar #btn-chat-close {
+  flex: none;
 }
 
 .chat-quick::-webkit-scrollbar {
@@ -1971,11 +1967,11 @@ legend {
 }
 
 body.chat-open #app {
-  padding-bottom: 136px;
+  padding-bottom: 80px;
 }
 
 body.chat-open .sticky-actions {
-  bottom: 118px;
+  bottom: 62px;
 }
 
 /* 진행봇 말풍선 */

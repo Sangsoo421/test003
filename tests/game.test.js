@@ -347,38 +347,47 @@ test('진행만 하는 호스트: 캐릭터 없이 입장, 인원·게임에 포
 // ---------- 채팅 (server/chat.js) ----------
 const chat = require('../server/chat');
 
-test('채팅: 메시지를 정리하고 번호를 붙이며, 방에 보관하지 않음', () => {
+test('채팅: 빠른 말에 번호를 붙여 보내고, 방에 보관하지 않음', () => {
   const room = rooms.createRoom('chat-secret-1');
   const { player } = rooms.addPlayer(room, { secret: 's1', nickname: '하나', avatarId: 'char-01' });
-  const r1 = chat.addMessage(room, player, '  안녕\n하세요  ', 1000);
-  assert.equal(r1.message.text, '안녕 하세요');
+  const r1 = chat.addMessage(room, player, '  🎯 나이스 샷!  ', 1000);
+  assert.equal(r1.message.text, '🎯 나이스 샷!');
   assert.equal(r1.message.playerId, player.id);
   assert.equal(r1.message.nickname, '하나');
   assert.equal(r1.message.secret, undefined);
-  const r2 = chat.addMessage(room, player, '👍', 2000);
+  const r2 = chat.addMessage(room, player, '🤝 굿 게임!', 2000);
   assert.equal(r2.message.id, r1.message.id + 1);
   const state = JSON.stringify(rooms.publicState(room, player.id));
   assert.ok(!state.includes('chatTimes'));
-  assert.ok(!state.includes('안녕'));
+  assert.ok(!state.includes('나이스'));
 });
 
-test('채팅: 빈 메시지·보이지 않는 글자·문자열 아님·너무 긴 메시지는 거부', () => {
+test('채팅: 직접 입력한 말·빈 값·문자열 아님은 거부 (빠른 말만 허용)', () => {
   const room = rooms.createRoom('chat-secret-2');
   const { player } = rooms.addPlayer(room, { secret: 's1', nickname: '하나', avatarId: 'char-01' });
-  for (const bad of ['', '   ', '\u200b\u200b', '\u200d', '\u202e', null, 42, { text: 'x' }, ['x'], 'x'.repeat(101)]) {
+  for (const bad of ['', '   ', '안녕', '😏 각오해!', '🎯 나이스 샷!!', '\u200b🎯 나이스 샷!', null, 42, { text: 'x' }, ['🤝 굿 게임!'], 'x'.repeat(101)]) {
     assert.ok(chat.addMessage(room, player, bad, 0).error, JSON.stringify(bad));
   }
-  assert.ok(chat.addMessage(room, player, 'x'.repeat(100), 0).message);
-  assert.equal(chat.addMessage(room, player, 'a\u200bb\u202ec', 0).message.text, 'abc');
-  assert.ok(chat.addMessage(room, null, '안녕', 0).error);
+  assert.ok(chat.addMessage(room, null, '🤝 굿 게임!', 0).error);
+});
+
+test('채팅: 빠른 말 목록이 서버와 화면(app.js)에서 같음, 각오해는 빠지고 나이스 샷·굿 게임은 있음', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  const block = src.match(/const QUICK_CHATS = \[([\s\S]*?)\];/)[1];
+  const client = [...block.matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  assert.deepEqual(client, [...chat.QUICK_CHATS]);
+  assert.ok(chat.QUICK_CHATS.includes('🎯 나이스 샷!'));
+  assert.ok(chat.QUICK_CHATS.includes('🤝 굿 게임!'));
+  assert.ok(!chat.QUICK_CHATS.some((t) => t.includes('각오해')));
 });
 
 test('채팅: 5초에 5개까지만 보낼 수 있음', () => {
   const room = rooms.createRoom('chat-secret-3');
   const { player } = rooms.addPlayer(room, { secret: 's1', nickname: '하나', avatarId: 'char-01' });
-  for (let i = 0; i < chat.RATE_MAX; i++) assert.ok(chat.addMessage(room, player, `m${i}`, 1000 + i).message);
-  assert.ok(chat.addMessage(room, player, '또', 1010).error);
-  assert.ok(chat.addMessage(room, player, '이제 됨', 1000 + chat.RATE_WINDOW_MS + 10).message);
+  const text = chat.QUICK_CHATS[0];
+  for (let i = 0; i < chat.RATE_MAX; i++) assert.ok(chat.addMessage(room, player, text, 1000 + i).message);
+  assert.ok(chat.addMessage(room, player, text, 1010).error);
+  assert.ok(chat.addMessage(room, player, text, 1000 + chat.RATE_WINDOW_MS + 10).message);
 });
 
 test('F-03 보이지 않는 글자만으로 된 닉네임은 거부하고, 섞여 있으면 지운다', () => {

@@ -90,7 +90,10 @@ test('@smoke 빠른 말: 누르면 바로 내 캐릭터 옆 말풍선으로 보�
   expect(await quick.count()).toBeGreaterThanOrEqual(8);
   await A.locator('.chat-quick-btn', { hasText: '쏘지 마세요' }).click();
   await expect(B.locator(`.chat-bubble[data-player="${A.pid}"] .chat-bubble-text`)).toHaveText("🙅 쏘지 마세요!");
-  await expect(A.locator('#input-chat')).toHaveValue(''); // 입력칸은 건드리지 않음
+  await expect(A.locator('#input-chat')).toHaveCount(0); // 직접 입력은 없다
+  await expect(A.locator('.chat-quick-btn', { hasText: '나이스 샷' })).toHaveCount(1);
+  await expect(A.locator('.chat-quick-btn', { hasText: '굿 게임' })).toHaveCount(1);
+  await expect(A.locator('.chat-quick-btn', { hasText: '각오해' })).toHaveCount(0);
   const box = await quick.first().boundingBox();
   expect(box.height).toBeGreaterThanOrEqual(44);
   const overflow = await A.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

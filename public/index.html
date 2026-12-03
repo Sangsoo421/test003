@@ -312,16 +312,11 @@
   </main>
 
   <!-- 참가자 채팅: 보낸 말은 화면에 보이는 그 사람 캐릭터 옆에 말풍선으로 잠깐 뜬다 -->
-  <form id="chat-bar" class="chat-bar" novalidate hidden>
-    <!-- 누르면 바로 보내지는 빠른 말 (app.js의 QUICK_CHATS로 채운다) -->
+  <!-- 채팅은 빠른 말로만 한다 (직접 입력 없음). 누르면 바로 보내진다. app.js의 QUICK_CHATS로 채운다. -->
+  <div id="chat-bar" class="chat-bar" hidden>
     <div id="chat-quick" class="chat-quick" role="group" aria-label="빠른 말 (누르면 바로 보내요)"></div>
-    <div class="chat-row">
-      <label for="input-chat" class="sr-only">말풍선으로 보낼 말</label>
-      <input id="input-chat" class="input" type="text" autocomplete="off" maxlength="100" placeholder="직접 입력 (100자까지)" enterkeyhint="send">
-      <button type="submit" id="btn-chat-send" class="btn btn-primary">보내기</button>
-      <button type="button" id="btn-chat-close" class="btn btn-ghost" aria-label="채팅 닫기">✕</button>
-    </div>
-  </form>
+    <button type="button" id="btn-chat-close" class="btn btn-ghost" aria-label="채팅 닫기">✕</button>
+  </div>
   <div id="chat-bubbles" class="chat-bubbles" aria-hidden="true"></div>
   <p id="chat-live" class="sr-only" aria-live="polite"></p>
 

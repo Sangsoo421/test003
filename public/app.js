@@ -1114,7 +1114,6 @@ $('btn-to-lobby').addEventListener('click', () => emit('game:lobby'));
 // ---------- 채팅 (캐릭터 옆 말풍선) ----------
 // 보낸 말은 지금 화면에 보이는 그 사람의 캐릭터(대기실 목록, 상태창, 결과 무대, 순위) 옆에 잠깐 떠오른다.
 // 말풍선은 #chat-bubbles 고정 레이어에 두고, 화면이 다시 그려지거나 스크롤돼도 매 프레임 캐릭터 위치를 따라간다.
-const CHAT_MAX = 100;
 const bubbles = new Map(); // 공개 ID → { el, until }
 let bubbleFrame = null;
 
@@ -1225,7 +1224,7 @@ function setChatOpen(open, { focus = true } = {}) {
   document.body.classList.toggle('chat-open', open);
   $('btn-chat').setAttribute('aria-expanded', String(open));
   if (!focus) return;
-  if (open) $('input-chat').focus({ preventScroll: true });
+  if (open) $('chat-quick').querySelector('button').focus({ preventScroll: true });
   else $('btn-chat').focus({ preventScroll: true });
 }
 
@@ -1233,21 +1232,6 @@ $('btn-chat').addEventListener('click', () => setChatOpen($('chat-bar').hidden))
 $('btn-chat-close').addEventListener('click', () => setChatOpen(false));
 $('chat-bar').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') setChatOpen(false);
-});
-
-$('chat-bar').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const input = $('input-chat');
-  const text = input.value.trim();
-  if (!text) return;
-  if ([...text].length > CHAT_MAX) return toast(`메시지는 ${CHAT_MAX}자까지 보낼 수 있어요.`);
-  $('btn-chat-send').disabled = true;
-  socket.emit('chat:send', { text }, (res) => {
-    $('btn-chat-send').disabled = false;
-    if (!res || !res.ok) return toast((res && res.error) || '메시지를 보내지 못했습니다.');
-    input.value = '';
-    input.focus({ preventScroll: true });
-  });
 });
 
 socket.on('chat:message', ({ code, message } = {}) => {
@@ -1259,14 +1243,15 @@ socket.on('chat:message', ({ code, message } = {}) => {
 });
 
 // ---------- 빠른 말 ----------
-// 누르면 바로 말풍선으로 보내진다. 서버의 채팅 검증·도배 제한을 그대로 거친다.
+// 채팅은 직접 입력 없이 빠른 말로만 한다. 누르면 바로 말풍선으로 보내진다.
+// server/chat.js의 QUICK_CHATS와 같아야 한다. 서버는 이 목록에 없는 말을 거부한다.
 const QUICK_CHATS = [
   '🙅 쏘지 마세요!',
   '🛡️ 막을 거예요~',
   '🔆 기 모으는 중…',
-  '😏 각오해!',
   '🙏 살려 주세요',
   '💥 파 간다!',
+  '🎯 나이스 샷!',
   '⏰ 빨리빨리!',
   '😂 ㅋㅋㅋㅋ',
   '😱 헉!',
