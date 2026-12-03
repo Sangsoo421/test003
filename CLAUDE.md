@@ -32,10 +32,10 @@ node scripts/generate-avatars.js     # regenerate the 20 avatar SVGs + public/av
 ```
 
 The page can't be opened from `file://`; it needs the server. Timing env vars, for shortening in tests:
-- `DBG_REVEAL_MS`: reveal animation length (default 4500, must stay under 5 s, F-19).
+- `DBG_REVEAL_MS`: reveal animation length (default 5200; PRD v0.3 F-19 allows about 5.2 s).
 - `DBG_LEAVE_GRACE_MS`: how long a disconnected player has before counting as left (default 30 s).
 - `DBG_ROOM_TTL_MS`: how long an empty room lasts before deletion (default 30 min).
-- `DBG_ROUND_MS`: the round time limit shown on S-05 and used by the nudge bot (default 60 s).
+- `DBG_ROUND_MS`: the round time limit shown on S-05 and used by the nudge bot (default 20 s).
 - `DBG_PING_INTERVAL_MS` / `DBG_PING_TIMEOUT_MS`: Socket.IO heartbeat (default 4 s each), which sets how fast a lost phone shows as disconnected.
 - `LAN_IP`: force the LAN address used for share links and the QR code when running on a PC.
 
@@ -50,7 +50,7 @@ Server code has three layers. Keep the first two free of sockets and timers so t
 - **`server/game.js`:** round flow (start, submit and cancel, reveal or force, next round, back to lobby, ranking). It changes the room object and returns `{ ok }` or `{ error }`. It stores only the normalized action, never the raw request.
 - **`server/rooms.js`:** the room registry, joining (nickname, avatar, and 8-player checks), host transfer, and `publicState()`.
 - **`server/chat.js`:** participant chat (speech bubbles). **There is no free-text chat:** `addMessage()` accepts only a phrase from `QUICK_CHATS`, `SPECTATOR_CHATS` or `REACTIONS` (NFC-normalized and trimmed, via `parseQuickChat()`), allows 2 messages per 3 s per player, and numbers it with `room.chatSeq`. The three lists are defined twice, here and in `public/app.js`; change both together (a unit test checks they match). Messages are not stored. Per-player send times live in `player.chatTimes`, which `publicState()` never copies.
-- **`server/bot.js`:** the nudge bot (진행봇). `nudge(room, now, roundMs)` returns a chat message for the players who haven't chosen yet, or `null`. It nudges at 50%, 5/6 and 100% of the round time, then every third of it after, at most `MAX_NUDGES` (6) times per round; `room.nudgeStep` (reset by `game.js` each round) keeps it from repeating. A message has `playerId: 'bot'`, `bot: true` and `targets` (the public IDs being nudged).
+- **`server/bot.js`:** the nudge bot (진행봇). `nudge(room, now, roundMs)` returns a chat message for the players who haven't chosen yet, or `null`. It nudges at 75% (15 s of the default 20 s) and 100% of the round time, then every third of it after, at most `MAX_NUDGES` (5) times per round; `room.nudgeStep` (reset by `game.js` each round) keeps it from repeating. A message has `playerId: 'bot'`, `bot: true` and `targets` (the public IDs being nudged).
 - **`server/index.js`:** Socket.IO wiring plus timers (leave grace, room cleanup, the 1-second nudge-bot tick) and the `/qr/:code` SVG endpoint.
 
 How the pieces fit:
@@ -73,7 +73,7 @@ How the pieces fit:
     - **Emoji reactions** (`REACTIONS`) show as a larger, shorter bubble (`.is-emoji`, 3 s).
     - **Nudge bot bubbles** (`.is-bot`) have no anchor, so they float at the top with the name 🤖 진행봇.
     - Bubbles find the character through `data-chat-anchor="<public ID>"`, which `chatAnchor()` adds to avatars in the lobby list, status panel, reveal arena and ranking. Search order: the current screen, then the status panel. If none is visible (rules screen, scrolled out of the status list), the bubble floats at the top with the nickname (`.is-floating`). Add `chatAnchor()` to any new place that shows a player's avatar.
-- **Round time limit (added after the PRD):** `game.js` sets `room.roundStartedAt` when a round starts choosing. `broadcast()` sends `roundMs` and `roundElapsedMs`, and the client's `syncRoundTimer()` fixes a `performance.now()` deadline once per round, so every phone shows the same time. **Running out of time never advances the round:** the timer shows "시간 초과", players can still choose, and only the host's 결과 확인 / 강제 진행 moves on. Under 10 s it changes text and icon too, not just color.
+- **Round time limit (added after the PRD):** `game.js` sets `room.roundStartedAt` when a round starts choosing. `broadcast()` sends `roundMs` and `roundElapsedMs`, and the client's `syncRoundTimer()` fixes a `performance.now()` deadline once per round, so every phone shows the same time. **Running out of time never advances the round:** the timer shows "시간 초과", players can still choose, and only the host's 결과 확인 / 강제 진행 moves on. In the last quarter of the limit (at most 10 s; 5 s for the default 20 s) it changes text and icon too, not just color.
 - **Vibration (added after the PRD):** `vibrate()` in `app.js` uses `navigator.vibrate` where it exists (Android; iPhone Safari has none). At the reveal's impact phase, `myImpact()` gives a strong buzz if the viewer was hit and a short one if an attack they fired or that targeted them was blocked, dodged, clashed, overpowered or absorbed. A nudge-bot message whose `targets` include the viewer gives a double buzz.
 - **Leaving (F-29):**
   - **Disconnect:** the player is marked `connected: false`, and the leave grace timer starts. After it expires, the player is marked `left`, and the host passes to the earliest-joined connected player.
@@ -81,7 +81,7 @@ How the pieces fit:
   - **Reconnect:** a player who comes back, even after being marked `left`, gets the seat back.
   - **Same secret in a second tab:** the newer tab takes the seat, and the older tab gets `session:replaced`.
 - **Reveal sync (F-18, F-19):** the reveal timing comes from the server.
-  - The server sends `revealMs` and `revealElapsedMs`. The client plays `REVEAL_PHASES` (count3/2/1, skills, attacks, impact, outs; the countdown takes 24% and the attack and impact phases about 18–20% each) from that offset, keyed by `lastResult.revealedAt`, so a broadcast never replays the reveal and a page reloaded mid-reveal resumes where it was.
+  - The server sends `revealMs` and `revealElapsedMs`. The client plays `REVEAL_PHASES` (count3/2/1, skills, attacks, impact, outs; built from `REVEAL_PHASE_MS`, ms at the default 5200: 585 per countdown number, then 900/810/900/835, scaled to the actual `revealMs`) from that offset, keyed by `lastResult.revealedAt`, so a broadcast never replays the reveal and a page reloaded mid-reveal resumes where it was.
   - `round:next` is refused until `revealMs` has passed.
   - During the animation, `displayedPlayers()` shows the ki and alive state from before the reveal, so the status bar can't spoil the result.
   - `renderArena()` is derived from the current phase alone and is rebuilt on every render. The flying effects from `launchProjectiles()` live in a separate `#arena-fx` layer and fire only when a phase is entered live. With `prefers-reduced-motion`, the flying effects are skipped, but every label and the caption still appear.

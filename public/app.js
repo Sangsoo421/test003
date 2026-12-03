@@ -58,16 +58,25 @@ const STATUS_TRACK = {
 
 // 결과 공개 연출 단계 (F-19). 전체 길이(revealMs)에 대한 비율로 나눈다.
 // ① 카운트다운 → ② 기술 공개 → ③ 공격 이펙트(날아감 → 맞음) → ④ 아웃 표시
-// 공개 연출 단계 (전체 길이 비율). 카운트다운은 짧게, 공격·명중 장면은 길게 보여 준다 (전체는 F-19대로 5초 미만).
-const REVEAL_PHASES = [
-  { name: 'count3', until: 0.08 },
-  { name: 'count2', until: 0.16 },
-  { name: 'count1', until: 0.24 },
-  { name: 'skills', until: 0.44 },
-  { name: 'attacks', until: 0.62 },
-  { name: 'impact', until: 0.82 },
-  { name: 'outs', until: 1 },
+// 공개 연출 단계. 기본 길이(서버 REVEAL_MS 5200ms) 기준 ms로 적고, 실제 길이에 맞춰 비율로 바꿔 쓴다.
+// 카운트다운은 숫자마다 0.585초(처음 길이 그대로), 공격·명중 장면은 0.8~0.9초로 길게 보여 준다.
+const REVEAL_PHASE_MS = [
+  ['count3', 585],
+  ['count2', 585],
+  ['count1', 585],
+  ['skills', 900],
+  ['attacks', 810],
+  ['impact', 900],
+  ['outs', 835],
 ];
+const REVEAL_PHASES = (() => {
+  const sum = REVEAL_PHASE_MS.reduce((n, [, ms]) => n + ms, 0);
+  let at = 0;
+  return REVEAL_PHASE_MS.map(([name, ms], i) => {
+    at += ms;
+    return { name, until: i === REVEAL_PHASE_MS.length - 1 ? 1 : at / sum };
+  });
+})();
 // '느리게 다시 보기': 카운트다운 없이 기술 공개부터, 이 배수만큼 느리게 (내 화면에서만)
 const REPLAY_SPEED = 2;
 const PHASE_ORDER = [...REVEAL_PHASES.map((p) => p.name), 'done'];
@@ -563,7 +572,8 @@ function renderRoundTimer() {
   const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   const box = $('round-timer');
   const over = leftMs <= 0;
-  const urgent = !over && left <= 10;
+  // 남은 시간이 전체의 1/4 이하(최대 10초)면 재촉 표시. 20초 라운드면 5초부터.
+  const urgent = !over && left <= Math.min(10, total / 4000);
   // 색만으로 구분하지 않게 글자와 아이콘도 바꾼다.
   const text = over ? '⌛ 시간 초과 · 아직 고를 수 있어요' : urgent ? `⏰ ${clock} 서둘러요!` : `⏱️ ${clock}`;
   if ($('round-timer-text').textContent !== text) $('round-timer-text').textContent = text;
