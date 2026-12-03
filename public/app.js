@@ -972,6 +972,7 @@ function renderArena(room) {
   const showSkills = phaseReached('skills');
   const showImpact = phaseReached('impact');
   const showOuts = phaseReached('outs');
+  const compact = players.length >= ARENA_COMPACT_FROM;
 
   for (const p of players) {
     const action = result.actions.find((a) => a.playerId === p.id);
@@ -1019,10 +1020,11 @@ function renderArena(room) {
     }
     // 아래 두 줄: 내가 노린 사람(→), 나를 노린 사람(←). 빈 줄은 뒤로 보내고, 자리는 늘 두 줄을 잡아
     // 단계가 바뀌어도 카드 크기·위치가 흔들리지 않게 한다.
+    // 7~8명(작은 카드)은 한 줄만: 공격받았으면 ←, 아니면 → (내가 쏜 곳은 화살표로도 보인다)
     const lines = [];
-    if (target) lines.push(el('span', target, 'reveal-target'));
+    if (target && !(compact && from)) lines.push(el('span', target, 'reveal-target'));
     if (from) lines.push(el('span', from, 'impact-from'));
-    while (lines.length < 2) lines.push(el('span', '', 'arena-line-empty'));
+    while (lines.length < (compact ? 1 : 2)) lines.push(el('span', '', 'arena-line-empty'));
     for (const line of lines) card.appendChild(line);
     if (showOuts && result.eliminated.includes(p.id)) {
       card.classList.add('is-out');
@@ -1041,7 +1043,8 @@ function renderArena(room) {
 // 휴대폰 세로 화면에서는 카드가 겹치지 않을 만큼 위아래로 늘린 타원 위에 놓는다.
 // DOM 순서는 입장 순서 그대로라 화면 읽기 순서는 바뀌지 않는다.
 // 카드 너비 (높이는 그려진 카드를 재서 정한다. 줄 수가 늘 같아 단계마다 같은 값이 나온다.)
-const ARENA_CARD_W = { normal: 88, compact: 76 };
+const ARENA_CARD_W = { normal: 88, compact: 70 };
+const ARENA_COMPACT_FROM = 7; // 이 인원부터 작은 카드
 const ARENA_GAP = 6;
 
 function polygonPoints(n, offset, base) {
@@ -1079,7 +1082,7 @@ function layoutArena(cards, players, viewerId) {
   if (!n) return;
   const width = cards.clientWidth || Math.min(520, window.innerWidth - 56);
   const me = players.findIndex((p) => p.id === viewerId);
-  const compact = n >= 7;
+  const compact = n >= ARENA_COMPACT_FROM;
   cards.classList.toggle('is-compact', compact);
   const list = [...cards.children];
   const w = compact ? ARENA_CARD_W.compact : ARENA_CARD_W.normal;

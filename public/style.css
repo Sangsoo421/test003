@@ -1305,16 +1305,41 @@ legend {
 }
 
 .arena-cards.is-compact .arena-card .avatar {
-  width: 46px;
-  height: 46px;
+  width: 40px;
+  height: 40px;
+}
+
+.arena-cards.is-compact .arena-card {
+  gap: 1px;
+  padding: 3px 1px;
 }
 
 .arena-cards.is-compact .reveal-bubble {
-  min-height: 22px;
+  min-height: 20px;
+  padding: 0 6px;
+  border-width: 1.5px;
+  font-size: 11px;
+}
+
+.arena-cards.is-compact .player-name,
+.arena-cards.is-compact .reveal-target,
+.arena-cards.is-compact .impact-from {
+  font-size: 11px;
 }
 
 .arena-cards.is-compact .impact {
-  font-size: var(--fs-xs);
+  padding: 0 4px;
+  font-size: 10px;
+}
+
+.arena-cards.is-compact .out-stamp {
+  font-size: 12px;
+  border-width: 2px;
+}
+
+.arena-cards.is-compact .me-tag {
+  left: -8px;
+  font-size: 10px;
 }
 
 /* 내 캐릭터: 테두리와 '나' 글자 (색만으로 구분하지 않음) */
