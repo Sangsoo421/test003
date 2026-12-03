@@ -233,6 +233,12 @@
         <p class="my-ki" aria-label="내 기 개수"><span class="ki-dot" aria-hidden="true"></span>내 기 <strong id="my-ki">0</strong>개</p>
       </div>
 
+      <!-- 라운드 제한 시간. 지나도 자동으로 진행하지 않고, 진행봇이 재촉만 한다. -->
+      <div id="round-timer" class="round-timer" role="timer" aria-live="off">
+        <span id="round-timer-text" class="round-timer-text">⏱️ 1:00</span>
+        <span class="round-timer-bar" aria-hidden="true"><span id="round-timer-fill" class="round-timer-fill"></span></span>
+      </div>
+
       <p id="out-notice" class="notice notice-out" hidden><strong>아웃되었습니다.</strong> 남은 사람들의 대결을 관전해요.</p>
       <p id="spectator-notice" class="notice" hidden><strong>관전 중</strong> 게임이 진행 중이라 다음 게임부터 참가해요.</p>
       <p id="host-only-notice" class="notice" hidden><strong>🎙️ 진행 중</strong> 모두 선택하면 결과 확인을 눌러 주세요.</p>
@@ -307,10 +313,14 @@
 
   <!-- 참가자 채팅: 보낸 말은 화면에 보이는 그 사람 캐릭터 옆에 말풍선으로 잠깐 뜬다 -->
   <form id="chat-bar" class="chat-bar" novalidate hidden>
-    <label for="input-chat" class="sr-only">말풍선으로 보낼 말</label>
-    <input id="input-chat" class="input" type="text" autocomplete="off" maxlength="100" placeholder="내 캐릭터 옆에 띄울 말 (100자까지)" enterkeyhint="send">
-    <button type="submit" id="btn-chat-send" class="btn btn-primary">보내기</button>
-    <button type="button" id="btn-chat-close" class="btn btn-ghost" aria-label="채팅 닫기">✕</button>
+    <!-- 누르면 바로 보내지는 빠른 말 (app.js의 QUICK_CHATS로 채운다) -->
+    <div id="chat-quick" class="chat-quick" role="group" aria-label="빠른 말 (누르면 바로 보내요)"></div>
+    <div class="chat-row">
+      <label for="input-chat" class="sr-only">말풍선으로 보낼 말</label>
+      <input id="input-chat" class="input" type="text" autocomplete="off" maxlength="100" placeholder="직접 입력 (100자까지)" enterkeyhint="send">
+      <button type="submit" id="btn-chat-send" class="btn btn-primary">보내기</button>
+      <button type="button" id="btn-chat-close" class="btn btn-ghost" aria-label="채팅 닫기">✕</button>
+    </div>
   </form>
   <div id="chat-bubbles" class="chat-bubbles" aria-hidden="true"></div>
   <p id="chat-live" class="sr-only" aria-live="polite"></p>

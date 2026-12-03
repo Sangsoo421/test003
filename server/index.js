@@ -9,6 +9,7 @@ const { Server } = require('socket.io');
 const rooms = require('./rooms');
 const game = require('./game');
 const chat = require('./chat');
+const bot = require('./bot');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -17,6 +18,7 @@ const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const ROOM_TTL_MS = Number(process.env.DBG_ROOM_TTL_MS) || 30 * 60 * 1000; // 모두 나간 방 삭제 (§7)
 const LEAVE_GRACE_MS = Number(process.env.DBG_LEAVE_GRACE_MS) || 30 * 1000; // 끊긴 뒤 "나감"으로 볼 때까지 (F-29)
 const REVEAL_MS = Number(process.env.DBG_REVEAL_MS) || 4500; // 결과 공개 연출 길이 (F-19: 5초 이내)
+const ROUND_MS = Number(process.env.DBG_ROUND_MS) || 60 * 1000; // 라운드 제한 시간 (표시·재촉용, 자동 진행 없음)
 const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 500; // 인터넷에 공개했을 때 방을 무한히 만들지 못하게
 // 인터넷에 배포했을 때의 주소 (예: https://dragonball.onrender.com). 있으면 공유 링크와 QR에 항상 이 주소를 쓴다.
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/+$/, '');
@@ -114,6 +116,9 @@ function broadcast(room) {
   const extra = {
     revealMs: REVEAL_MS,
     revealElapsedMs: room.status === 'revealing' ? Date.now() - room.revealedAt : null,
+    // 남은 시간은 서버 기준 경과 시간으로 보내, 휴대폰 시계가 달라도 모두 같은 시간을 본다.
+    roundMs: ROUND_MS,
+    roundElapsedMs: room.status === 'choosing' && typeof room.roundStartedAt === 'number' ? Date.now() - room.roundStartedAt : null,
   };
   for (const s of socketsInRoom(room.code)) {
     const viewer = rooms.findPlayerBySecret(room, s.data.secret);
@@ -403,6 +408,15 @@ io.on('connection', (socket) => {
 
   socket.on('disconnect', () => detach(socket));
 });
+
+// 진행봇: 1초마다 선택 중인 방을 보고, 재촉할 때가 되면 말풍선을 보낸다.
+setInterval(() => {
+  const now = Date.now();
+  for (const room of rooms.allRooms()) {
+    const message = bot.nudge(room, now, ROUND_MS);
+    if (message) io.to(room.code).emit('chat:message', { code: room.code, message });
+  }
+}, 1000).unref();
 
 server.listen(PORT, () => {
   console.log('드래곤볼 게임 서버가 시작되었습니다.');

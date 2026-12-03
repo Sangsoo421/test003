@@ -118,6 +118,7 @@ const state = {
   pick: { round: 0, skill: null, targetId: null }, // 결정 전에 고르고 있는 기술
   reveal: { key: null, phase: null, timer: null },
   celebratedKey: null, // 승리 연출을 이미 보여준 게임
+  timer: { round: null, code: null, deadline: 0, total: 60000 }, // 라운드 제한 시간 (performance.now 기준 마감 시각)
 };
 
 const socket = io({ auth: { playerId: state.playerId } });
@@ -532,6 +533,69 @@ function renderRound(room) {
   $('submit-progress').textContent = `선택 완료 ${done} / ${alive.length}명`;
   $('btn-reveal').disabled = done < alive.length; // F-16
   $('btn-force').hidden = done === alive.length; // F-17
+  syncRoundTimer(room);
+}
+
+// ---------- 라운드 제한 시간 ----------
+// 서버가 보낸 경과 시간으로 마감 시각을 정한다. 같은 라운드의 상태가 다시 와도 마감 시각은 그대로 둔다.
+// 시간이 지나도 자동으로 진행하지 않는다 (진행은 호스트가 한다).
+function syncRoundTimer(room) {
+  const t = state.timer;
+  if (room.roundElapsedMs == null || !room.roundMs) return;
+  if (t.round === room.round && t.code === room.code) return;
+  state.timer = {
+    round: room.round,
+    code: room.code,
+    total: room.roundMs,
+    deadline: performance.now() + room.roundMs - room.roundElapsedMs,
+  };
+  renderRoundTimer();
+}
+
+function renderRoundTimer() {
+  if (!state.room || state.room.status !== 'choosing') return;
+  const { deadline, total } = state.timer;
+  const leftMs = Math.max(0, deadline - performance.now());
+  const left = Math.ceil(leftMs / 1000);
+  const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  const box = $('round-timer');
+  const over = leftMs <= 0;
+  const urgent = !over && left <= 10;
+  // 색만으로 구분하지 않게 글자와 아이콘도 바꾼다.
+  const text = over ? '⌛ 시간 초과 · 아직 고를 수 있어요' : urgent ? `⏰ ${clock} 서둘러요!` : `⏱️ ${clock}`;
+  if ($('round-timer-text').textContent !== text) $('round-timer-text').textContent = text;
+  box.classList.toggle('is-urgent', urgent);
+  box.classList.toggle('is-over', over);
+  box.setAttribute('aria-label', over ? '제한 시간 초과' : `남은 시간 ${left}초`);
+  $('round-timer-fill').style.width = `${(leftMs / total) * 100}%`;
+}
+
+setInterval(renderRoundTimer, 250);
+
+// ---------- 진동 ----------
+// 안드로이드 크롬 등 navigator.vibrate를 지원하는 기기에서만 울린다 (아이폰 사파리는 지원하지 않음).
+const VIBRATE = {
+  hit: [220, 80, 320], // 내가 맞아서 아웃
+  guard: [60], // 파 등 공격을 막거나 피하거나 상쇄됨 (내가 쏜 것 또는 나를 노린 것)
+  nudge: [80, 60, 80], // 진행봇이 나를 재촉
+};
+
+function vibrate(kind) {
+  try {
+    if (typeof navigator.vibrate === 'function') navigator.vibrate(VIBRATE[kind]);
+  } catch {
+    // 진동을 막은 브라우저는 조용히 넘어간다.
+  }
+}
+
+// 이번 결과에서 나와 관련된 진동 종류. 맞았으면 강한 진동, 막기·피하기·상쇄면 약한 진동.
+function myImpact(result, myId) {
+  if (!myId) return null;
+  const mine = result.attacks.filter((a) => a.attackerId === myId || a.targetId === myId);
+  if (mine.some((a) => a.targetId === myId && a.outcome === 'hit')) return 'hit';
+  const guarded = ['blocked', 'dodged', 'clash', 'overpowered', 'absorbed'];
+  if (mine.some((a) => guarded.includes(a.outcome))) return 'guard';
+  return null;
 }
 
 function renderChoice(room, self) {
@@ -683,6 +747,8 @@ function onPhaseEnter(phase, room, total) {
     launchProjectiles(result, total * 0.14);
   }
   if (phase === 'impact') {
+    const impact = myImpact(result, room.you);
+    if (impact) vibrate(impact);
     if (genki) Sound.play('genkiBoom');
     else if (result.attacks.some((a) => a.outcome === 'hit')) Sound.play('hit');
     else if (result.attacks.length) Sound.play('block');
@@ -1136,6 +1202,7 @@ function showBubble(message) {
   if (old) old.el.remove();
   const mine = Boolean(state.room) && message.playerId === state.room.you;
   const bubble = el('div', undefined, mine ? 'chat-bubble is-mine' : 'chat-bubble');
+  if (message.bot) bubble.classList.add('is-bot');
   bubble.dataset.player = message.playerId;
   bubble.appendChild(el('span', message.nickname, 'chat-bubble-name'));
   bubble.appendChild(el('span', message.text, 'chat-bubble-text'));
@@ -1186,7 +1253,40 @@ $('chat-bar').addEventListener('submit', (e) => {
 socket.on('chat:message', ({ code, message } = {}) => {
   if (code !== state.code || !message) return;
   showBubble(message);
+  // 진행봇이 나를 재촉하면 짧게 두 번 진동한다.
+  const you = state.room && state.room.you;
+  if (message.bot && you && Array.isArray(message.targets) && message.targets.includes(you)) vibrate('nudge');
 });
+
+// ---------- 빠른 말 ----------
+// 누르면 바로 말풍선으로 보내진다. 서버의 채팅 검증·도배 제한을 그대로 거친다.
+const QUICK_CHATS = [
+  '🙅 쏘지 마세요!',
+  '🛡️ 막을 거예요~',
+  '🔆 기 모으는 중…',
+  '😏 각오해!',
+  '🙏 살려 주세요',
+  '💥 파 간다!',
+  '⏰ 빨리빨리!',
+  '😂 ㅋㅋㅋㅋ',
+  '😱 헉!',
+  '🤝 굿 게임!',
+];
+
+for (const text of QUICK_CHATS) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'chat-quick-btn';
+  btn.textContent = text;
+  btn.addEventListener('click', () => {
+    btn.disabled = true;
+    socket.emit('chat:send', { text }, (res) => {
+      btn.disabled = false;
+      if (!res || !res.ok) toast((res && res.error) || '메시지를 보내지 못했습니다.');
+    });
+  });
+  $('chat-quick').appendChild(btn);
+}
 
 // ---------- 서버 상태 반영 ----------
 function render() {

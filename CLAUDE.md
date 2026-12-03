@@ -35,6 +35,7 @@ The page can't be opened from `file://`; it needs the server. Timing env vars, f
 - `DBG_REVEAL_MS`: reveal animation length (default 4500, must stay under 5 s, F-19).
 - `DBG_LEAVE_GRACE_MS`: how long a disconnected player has before counting as left (default 30 s).
 - `DBG_ROOM_TTL_MS`: how long an empty room lasts before deletion (default 30 min).
+- `DBG_ROUND_MS`: the round time limit shown on S-05 and used by the nudge bot (default 60 s).
 - `DBG_PING_INTERVAL_MS` / `DBG_PING_TIMEOUT_MS`: Socket.IO heartbeat (default 4 s each), which sets how fast a lost phone shows as disconnected.
 - `LAN_IP`: force the LAN address used for share links and the QR code when running on a PC.
 
@@ -49,7 +50,8 @@ Server code has three layers. Keep the first two free of sockets and timers so t
 - **`server/game.js`:** round flow (start, submit and cancel, reveal or force, next round, back to lobby, ranking). It changes the room object and returns `{ ok }` or `{ error }`. It stores only the normalized action, never the raw request.
 - **`server/rooms.js`:** the room registry, joining (nickname, avatar, and 8-player checks), host transfer, and `publicState()`.
 - **`server/chat.js`:** participant chat (speech bubbles). `addMessage()` cleans the text (NFC, removes control and zero-width characters, collapses whitespace), allows 1–100 characters and 5 messages per 5 s per player, and numbers it with `room.chatSeq`. Messages are not stored. Per-player send times live in `player.chatTimes`, which `publicState()` never copies.
-- **`server/index.js`:** Socket.IO wiring plus timers (leave grace, room cleanup) and the `/qr/:code` SVG endpoint.
+- **`server/bot.js`:** the nudge bot (진행봇). `nudge(room, now, roundMs)` returns a chat message for the players who haven't chosen yet, or `null`. It nudges at 50%, 5/6 and 100% of the round time, then every third of it after, at most `MAX_NUDGES` (6) times per round; `room.nudgeStep` (reset by `game.js` each round) keeps it from repeating. A message has `playerId: 'bot'`, `bot: true` and `targets` (the public IDs being nudged).
+- **`server/index.js`:** Socket.IO wiring plus timers (leave grace, room cleanup, the 1-second nudge-bot tick) and the `/qr/:code` SVG endpoint.
 
 How the pieces fit:
 - **Player identity: two separate values. Never merge them.**
@@ -67,7 +69,11 @@ How the pieces fit:
   - **Chat (F-34~F-37):** `chat:send { text }` works only for a socket attached to the room (players, spectators, host-only hosts; not people still on the join screen). The server sends `chat:message { code, message }` to the Socket.IO room; there is no history.
     - There is no chat window. The 💬 top-bar button opens a one-line input bar (`#chat-bar`); while it's open, `body.chat-open` lifts `.sticky-actions` above it.
     - Each message shows as a speech bubble next to the sender's character for 4–9 s (`showBubble()`). Bubbles live in the fixed, `pointer-events: none` layer `#chat-bubbles` and `layoutBubbles()` repositions them every animation frame while any are showing, so they survive re-renders and scrolling.
+    - **Quick chat:** the chat bar's first row (`#chat-quick`) holds the `QUICK_CHATS` phrases; tapping one sends it through the same `chat:send`, so the same validation and rate limit apply. The row scrolls sideways inside itself, never the page.
+    - **Nudge bot bubbles** (`.is-bot`) have no anchor, so they float at the top with the name 🤖 진행봇.
     - Bubbles find the character through `data-chat-anchor="<public ID>"`, which `chatAnchor()` adds to avatars in the lobby list, status panel, reveal arena and ranking. Search order: the current screen, then the status panel. If none is visible (rules screen, scrolled out of the status list), the bubble floats at the top with the nickname (`.is-floating`). Add `chatAnchor()` to any new place that shows a player's avatar.
+- **Round time limit (added after the PRD):** `game.js` sets `room.roundStartedAt` when a round starts choosing. `broadcast()` sends `roundMs` and `roundElapsedMs`, and the client's `syncRoundTimer()` fixes a `performance.now()` deadline once per round, so every phone shows the same time. **Running out of time never advances the round:** the timer shows "시간 초과", players can still choose, and only the host's 결과 확인 / 강제 진행 moves on. Under 10 s it changes text and icon too, not just color.
+- **Vibration (added after the PRD):** `vibrate()` in `app.js` uses `navigator.vibrate` where it exists (Android; iPhone Safari has none). At the reveal's impact phase, `myImpact()` gives a strong buzz if the viewer was hit and a short one if an attack they fired or that targeted them was blocked, dodged, clashed, overpowered or absorbed. A nudge-bot message whose `targets` include the viewer gives a double buzz.
 - **Leaving (F-29):**
   - **Disconnect:** the player is marked `connected: false`, and the leave grace timer starts. After it expires, the player is marked `left`, and the host passes to the earliest-joined connected player.
   - **Removal:** in the lobby, a left player is removed right away. During a game, the seat stays, and the host can use 강제 진행. Left players are dropped at the next new game or return to the lobby.
@@ -144,11 +150,13 @@ Each of these had a failing E2E test that now passes; keep the behavior:
   - Rules: every example in §3.4 (including '원' examples 13–15), the full attack × defense table, ki math, the '원' cases, and skill-name and ki hardening (`__proto__`, NaN ki).
   - Round flow in `game.js`, plus the check that secrets never appear in `publicState()`.
   - Chat validation and rate limiting in `chat.js` (in `tests/game.test.js`).
+  - The nudge bot's timing, targets and limits in `tests/bot.test.js`.
   - Add a judge test for any rule change.
 - **E2E (`tests/e2e/`, Playwright):**
   - **Servers:** `playwright.config.js` starts two:
     - `:3310` "FAST", with reveal 1.2 s, grace 2.5 s and room TTL 3 s;
-    - `:3311` "REAL", with default timings, used for F-19 timing and cross-device sync.
+    - `:3311` "REAL", with default timings, used for F-19 timing and cross-device sync;
+    - `:3312` "TIMER" (`TIMER` in `helpers.js`), like FAST but with a 6 s round limit, used only by `timer-vibe.spec.js` so nudge-bot bubbles don't show up in other tests.
   - **Projects:** `android-chrome` (Pixel 7) runs every test. `iphone-safari` (iPhone 13 on WebKit) runs only tests tagged `@smoke`.
   - **`helpers.js`** provides a `game` fixture:
     - `game.player()` creates one browser context per player, each with its own `localStorage` and secret.
@@ -156,6 +164,7 @@ Each of these had a failing E2E test that now passes; keep the behavior:
     - Each page gets helpers: `page.pid` (the public ID), `page.choose()`, `page.emitAck()` for raw socket requests, and `page.frames_`, which records received WebSocket frames from before connect.
     - The fixture fails any test that logs a console or page error. `game.allowErrors` takes regexes, and is meant for noise the tool itself causes (for example, going offline).
   - **Screenshots:** `ui.spec.js` writes them to `screenshots/` at 360, 768 and 1440 px, and runs axe on each.
+  - **`timer-vibe.spec.js`:** the round timer, the nudge bot (and that time-out doesn't advance the round), quick chat, and vibration (it replaces `navigator.vibrate` with a recorder).
   - **`genki-chat.spec.js`:** '원' judging, its reveal effect (also with reduced motion), and the chat bubbles. The bubble test checks that a bubble sits right above or below the sender's `[data-chat-anchor]` avatar.
 - **Selector gotcha:** `data-skill` also appears on the rules screen's cards and example chips. Select skill buttons with `.skill-btn[data-skill="파"]`, and target buttons with `[data-target="<public ID>"]`.
 - **Waiting on reveal phases:** use `waitForFunction(() => state.reveal.phase === '…', null, { polling: 30 })`. The default `requestAnimationFrame` polling stalls in background pages, and `expect().toHaveText` polling can miss the 0.6-second countdown steps.

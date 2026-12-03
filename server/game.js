@@ -19,8 +19,15 @@ function allSubmitted(room) {
   return alivePlayers(room).every((p) => p.submitted);
 }
 
+// 새 라운드의 선택 시간을 시작한다. 제한 시간은 화면 표시와 진행봇 재촉에만 쓰고, 지나도 자동으로 진행하지 않는다.
+function beginChoosing(room, now) {
+  room.status = 'choosing';
+  room.roundStartedAt = now;
+  room.nudgeStep = 0; // 진행봇(server/bot.js)이 다음에 보낼 재촉 번호
+}
+
 // 시작(F-10, F-11)과 새 게임(F-28) 공통. 나간 사람은 빼고, 관전 대기자도 이때 참가한다.
-function startGame(room) {
+function startGame(room, { now = Date.now() } = {}) {
   if (room.status !== 'lobby' && room.status !== 'finished') return { error: '이미 게임이 진행 중입니다.' };
   room.players = room.players.filter((p) => !p.left);
   // 진행만 하는 호스트(playing: false)는 게임에 참가하지 않는다.
@@ -35,7 +42,7 @@ function startGame(room) {
     p.action = null;
     p.eliminatedRound = null;
   }
-  room.status = 'choosing';
+  beginChoosing(room, now);
   room.round = 1;
   room.history = [];
   room.lastResult = null;
@@ -54,6 +61,7 @@ function toLobby(room) {
   }
   room.status = 'lobby';
   room.round = 0;
+  room.roundStartedAt = null;
   room.lastResult = null;
   room.ranking = null;
   return { ok: true };
@@ -145,6 +153,7 @@ function reveal(room, { force = false, now = Date.now() } = {}) {
   if (gameOver) room.ranking = computeRanking(participants(room));
   room.status = 'revealing';
   room.revealedAt = now;
+  room.roundStartedAt = null;
   return { ok: true };
 }
 
@@ -155,7 +164,7 @@ function nextRound(room, { now = Date.now(), revealMs = 0 } = {}) {
   if (room.lastResult.gameOver) {
     room.status = 'finished';
   } else {
-    room.status = 'choosing';
+    beginChoosing(room, now);
     room.round += 1;
   }
   return { ok: true };
