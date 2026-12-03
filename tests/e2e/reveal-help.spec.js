@@ -66,7 +66,7 @@ test('느리게 다시 보기: 내 화면에서만 카운트다운 없이 다시
   await B.waitScreen('screen-round');
 });
 
-test('공개 연출: 카운트다운은 짧게, 공격·명중 장면은 길게 (전체 5초 미만)', async ({ game }) => {
+test('공개 연출: 카운트다운은 처음 길이(약 1.75초), 공격·명중 장면은 길게 (전체 약 5.2초)', async ({ game }) => {
   const { host: A, players } = await game.lobby(2, { base: REAL });
   const [, B] = players;
   await game.start(players);
@@ -89,8 +89,9 @@ test('공개 연출: 카운트다운은 짧게, 공격·명중 장면은 길게 
       }),
   );
   const len = (a, b) => times[b] - times[a];
-  expect(len('count3', 'skills')).toBeLessThan(1300); // 카운트다운 3번이 1.3초 미만
+  expect(len('count3', 'skills')).toBeGreaterThan(1550); // 카운트다운 3번이 처음처럼 약 1.75초
+  expect(len('count3', 'skills')).toBeLessThan(2000);
   expect(len('attacks', 'impact')).toBeGreaterThan(700); // 날아가는 장면 0.7초 넘게
   expect(len('impact', 'outs')).toBeGreaterThan(800); // 명중 장면 0.8초 넘게
-  expect(times.done).toBeLessThan(5000);
+  expect(times.done).toBeLessThan(5600);
 });

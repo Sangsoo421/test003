@@ -17,8 +17,9 @@ const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 // 시간 설정. 테스트에서 짧게 줄일 수 있게 환경 변수로 받는다.
 const ROOM_TTL_MS = Number(process.env.DBG_ROOM_TTL_MS) || 30 * 60 * 1000; // 모두 나간 방 삭제 (§7)
 const LEAVE_GRACE_MS = Number(process.env.DBG_LEAVE_GRACE_MS) || 30 * 1000; // 끊긴 뒤 "나감"으로 볼 때까지 (F-29)
-const REVEAL_MS = Number(process.env.DBG_REVEAL_MS) || 4500; // 결과 공개 연출 길이 (F-19: 5초 이내)
-const ROUND_MS = Number(process.env.DBG_ROUND_MS) || 60 * 1000; // 라운드 제한 시간 (표시·재촉용, 자동 진행 없음)
+// 결과 공개 연출 길이 (F-19). 카운트다운 1.75초 + 공개·공격·명중·OUT 3.45초
+const REVEAL_MS = Number(process.env.DBG_REVEAL_MS) || 5200;
+const ROUND_MS = Number(process.env.DBG_ROUND_MS) || 20 * 1000; // 라운드 제한 시간 (표시·재촉용, 자동 진행 없음)
 const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 500; // 인터넷에 공개했을 때 방을 무한히 만들지 못하게
 // 인터넷에 배포했을 때의 주소 (예: https://dragonball.onrender.com). 있으면 공유 링크와 QR에 항상 이 주소를 쓴다.
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/+$/, '');

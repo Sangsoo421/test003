@@ -13,7 +13,7 @@ const LATE_TEXTS = [
   (names) => `🐢 ${names}님, 조금만 서둘러 주세요~`,
 ];
 
-// step번째 재촉을 보낼 시각 (라운드 시작부터 ms). 제한 시간 60초면 30·50·60·80·100·120초.
+// step번째 재촉을 보낼 시각 (라운드 시작부터 ms). 제한 시간 20초면 약 10·17·20·27·33·40초.
 function nudgeAt(step, roundMs) {
   if (step === 0) return roundMs * 0.5;
   if (step === 1) return roundMs * (5 / 6);
