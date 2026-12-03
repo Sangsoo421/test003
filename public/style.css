@@ -1266,20 +1266,36 @@ legend {
 }
 
 .arena-cards {
-  display: grid;
-  grid-template-columns: repeat(var(--cols, 3), 1fr);
-  gap: var(--sp-2);
+  position: relative;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  min-height: 160px;
 }
 
+/* 정다각형 꼭짓점 위치는 layoutArena()가 left·top·크기로 정한다.
+   카드에 바탕을 깔아 뒤로 지나가는 화살표가 글자를 가리지 않게 한다 (화살표는 카드 테두리에서 시작·끝). */
 .arena-card {
-  position: relative;
+  position: absolute;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: var(--sp-1);
+  padding: 4px 2px;
+  border-radius: 14px;
+  background: rgb(13 18 38 / 72%);
   text-align: center;
   min-width: 0;
+}
+
+.arena-line-empty {
+  min-height: 1.4em;
+}
+
+.arena-face {
+  position: relative;
+  display: grid;
+  place-items: center;
 }
 
 .arena-card .avatar {
@@ -1288,9 +1304,42 @@ legend {
   transition: filter 0.4s;
 }
 
+.arena-cards.is-compact .arena-card .avatar {
+  width: 46px;
+  height: 46px;
+}
+
+.arena-cards.is-compact .reveal-bubble {
+  min-height: 22px;
+}
+
+.arena-cards.is-compact .impact {
+  font-size: var(--fs-xs);
+}
+
+/* 내 캐릭터: 테두리와 '나' 글자 (색만으로 구분하지 않음) */
+.arena-card.is-me .avatar {
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--accent);
+}
+
+.me-tag {
+  position: absolute;
+  top: -4px;
+  left: -10px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: #2a1f00;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.5;
+}
+
 .arena-card .player-name {
   width: 100%;
   font-size: var(--fs-xs);
+  font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1335,14 +1384,23 @@ legend {
   }
 }
 
-/* 맞은 카드에: 누가 무엇으로 노렸는지. 뒤로 지나가는 화살표에 가리지 않게 바탕을 깐다. */
+/* 맞은 카드에: 누가 무엇으로 노렸는지. 뒤로 지나가는 화살표에 가리지 않게 바탕을 깐다.
+   한 줄로 자리를 늘 잡아 두어 단계가 바뀌어도 카드가 커지지 않는다. */
 .impact-from,
 .arena-card .reveal-target {
   max-width: 100%;
+  min-height: 1.4em;
   padding: 0 4px;
   border-radius: 6px;
   background: rgb(13 18 38 / 80%);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.impact-from.is-empty,
+.arena-card .reveal-target:empty {
+  background: none;
 }
 
 .impact-from {
@@ -1441,11 +1499,13 @@ legend {
   margin-top: var(--sp-2);
 }
 
+/* 결과 표시는 캐릭터 아래쪽에 겹쳐 붙인다 (카드 크기를 바꾸지 않음) */
 .impact-list {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
+  position: absolute;
+  bottom: -2px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
 }
 
 .impact {
@@ -1509,7 +1569,8 @@ legend {
 
 .out-stamp {
   position: absolute;
-  top: 18px;
+  z-index: 2;
+  top: -4px;
   padding: 0 var(--sp-2);
   border: 3px solid var(--danger);
   border-radius: var(--radius-sm);

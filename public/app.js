@@ -961,12 +961,14 @@ function actionText(action) {
   return `${nameOf(action.playerId)}: ${action.skill}${target}`;
 }
 
+// 맞은 카드에 대표로 보여 줄 결과 (가장 중요한 것 하나)
+const IMPACT_PRIORITY = ['hit', 'absorbed', 'clash', 'dodged', 'blocked', 'overpowered', 'no_effect'];
+
 function renderArena(room) {
   const result = room.lastResult;
   const cards = $('arena-cards');
   cards.replaceChildren();
   const players = room.players.filter((p) => result.actions.some((a) => a.playerId === p.id));
-  cards.style.setProperty('--cols', String(Math.min(4, Math.max(2, Math.ceil(Math.sqrt(players.length * 1.5))))));
   const showSkills = phaseReached('skills');
   const showImpact = phaseReached('impact');
   const showOuts = phaseReached('outs');
@@ -975,8 +977,12 @@ function renderArena(room) {
     const action = result.actions.find((a) => a.playerId === p.id);
     const card = el('div', undefined, 'arena-card');
     card.dataset.player = p.id;
+    if (p.id === room.you) card.classList.add('is-me');
     if (showSkills && action.skill === ULTIMATE) card.classList.add('is-genki-caster');
-    card.appendChild(chatAnchor(createAvatar(p.avatarId), p.id));
+    const face = el('div', undefined, 'arena-face');
+    face.appendChild(chatAnchor(createAvatar(p.avatarId), p.id));
+    card.appendChild(face);
+    if (p.id === room.you) face.appendChild(el('span', '나', 'me-tag'));
     card.appendChild(el('span', p.nickname, 'player-name'));
 
     const bubble = el('span', undefined, 'reveal-bubble');
@@ -990,35 +996,104 @@ function renderArena(room) {
       bubble.classList.add('is-hidden');
     }
     card.appendChild(bubble);
-    if (showSkills && action.targetId) card.appendChild(el('span', `→ ${nameOf(action.targetId)}`, 'reveal-target'));
+    const target = showSkills && action.targetId ? `→ ${nameOf(action.targetId)}` : '';
 
+    let from = '';
     if (showImpact) {
       const incoming = result.attacks.filter((a) => a.targetId === p.id);
       if (incoming.length) {
+        const genki = incoming.find((a) => a.skill === ULTIMATE);
+        const main = genki || [...incoming].sort((a, b) => IMPACT_PRIORITY.indexOf(a.outcome) - IMPACT_PRIORITY.indexOf(b.outcome))[0];
         const impacts = el('div', undefined, 'impact-list');
-        for (const atk of incoming) {
-          if (atk.skill === ULTIMATE) {
-            impacts.appendChild(el('span', '🌕 원기옥', 'impact impact-hit impact-genki'));
-          } else {
-            impacts.appendChild(el('span', IMPACT_LABEL[atk.outcome], `impact impact-${atk.outcome}`));
-            // 누가 무엇으로 노렸는지
-            impacts.appendChild(el('span', `← ${nameOf(atk.attackerId)}의 ${atk.skill}`, 'impact-from'));
-          }
-        }
-        card.appendChild(impacts);
+        impacts.appendChild(genki
+          ? el('span', '🌕 원기옥', 'impact impact-hit impact-genki')
+          : el('span', IMPACT_LABEL[main.outcome], `impact impact-${main.outcome}`));
+        face.appendChild(impacts);
+        // 누가 무엇으로 노렸는지 (여럿이면 대표 하나와 나머지 수)
+        if (!genki) from = `← ${nameOf(main.attackerId)}의 ${main.skill}${incoming.length > 1 ? ` 외 ${incoming.length - 1}` : ''}`;
         if (state.reveal.phase === 'impact') {
           if (incoming.some((a) => a.outcome === 'hit')) card.classList.add('is-hit');
           else if (incoming.some((a) => a.outcome === 'dodged')) card.classList.add('is-dodge');
         }
       }
     }
+    // 아래 두 줄: 내가 노린 사람(→), 나를 노린 사람(←). 빈 줄은 뒤로 보내고, 자리는 늘 두 줄을 잡아
+    // 단계가 바뀌어도 카드 크기·위치가 흔들리지 않게 한다.
+    const lines = [];
+    if (target) lines.push(el('span', target, 'reveal-target'));
+    if (from) lines.push(el('span', from, 'impact-from'));
+    while (lines.length < 2) lines.push(el('span', '', 'arena-line-empty'));
+    for (const line of lines) card.appendChild(line);
     if (showOuts && result.eliminated.includes(p.id)) {
       card.classList.add('is-out');
-      card.appendChild(el('span', 'OUT', 'out-stamp'));
+      face.appendChild(el('span', 'OUT', 'out-stamp'));
     }
     cards.appendChild(card);
   }
+  layoutArena(cards, players, room.you);
   drawArrows(showImpact ? result : null);
+}
+
+// ---------- 정다각형 배치 ----------
+// 참가자를 무대 가운데를 중심으로 한 정다각형 꼭짓점에 둔다 (2명은 위아래, 3명 삼각형, 4명 마름모, 5명 오각형 …).
+// 그래서 어느 두 사람 사이의 화살표도 다른 카드를 가로지르지 않는다.
+// 보는 사람이 참가자면 자기가 맨 아래, 나머지는 입장 순서대로 시계 방향. 관전자에게는 첫 번째 사람이 맨 위.
+// 휴대폰 세로 화면에서는 카드가 겹치지 않을 만큼 위아래로 늘린 타원 위에 놓는다.
+// DOM 순서는 입장 순서 그대로라 화면 읽기 순서는 바뀌지 않는다.
+// 카드 너비 (높이는 그려진 카드를 재서 정한다. 줄 수가 늘 같아 단계마다 같은 값이 나온다.)
+const ARENA_CARD_W = { normal: 88, compact: 76 };
+const ARENA_GAP = 6;
+
+function polygonPoints(n, offset, base) {
+  return Array.from({ length: n }, (_, k) => {
+    const angle = base + ((k + offset) / n) * 2 * Math.PI;
+    return { x: -Math.sin(angle), y: Math.cos(angle) };
+  });
+}
+
+// 카드끼리 겹치지 않는 가장 작은 세로 반지름
+function minRadiusY(points, rx, w, h) {
+  const fits = (ry) => points.every((p, i) => points.every((q, j) => j <= i
+    || Math.abs((p.x - q.x) * rx) >= w + ARENA_GAP
+    || Math.abs((p.y - q.y) * ry) >= h + ARENA_GAP));
+  let ry = 0;
+  while (!fits(ry) && ry < 1200) ry += 4;
+  return ry;
+}
+
+function arenaLayout(n, width, viewerSeat, size) {
+  const rx = Math.max(0, (width - size.w) / 2);
+  const base = viewerSeat ? 0 : Math.PI; // 0: 맨 아래부터, π: 맨 위부터
+  // 꼭짓점이 바로 아래(위)에 오는 배치와 반 칸 돌린 배치 중, 너무 길어지지 않는 쪽
+  const options = [0, 0.5].map((offset) => {
+    const points = polygonPoints(n, offset, base);
+    const ry = Math.max(minRadiusY(points, rx, size.w, size.h), Math.min(rx * 0.85, 200), n === 2 ? size.h : 0);
+    return { points, ry };
+  });
+  const pick = options[0].ry > options[1].ry * 1.2 ? options[1] : options[0];
+  return { ...pick, rx };
+}
+
+function layoutArena(cards, players, viewerId) {
+  const n = players.length;
+  if (!n) return;
+  const width = cards.clientWidth || Math.min(520, window.innerWidth - 56);
+  const me = players.findIndex((p) => p.id === viewerId);
+  const compact = n >= 7;
+  cards.classList.toggle('is-compact', compact);
+  const list = [...cards.children];
+  const w = compact ? ARENA_CARD_W.compact : ARENA_CARD_W.normal;
+  for (const card of list) card.style.width = `${w}px`;
+  const size = { w, h: Math.max(...list.map((c) => c.offsetHeight)) };
+  const { points, rx, ry } = arenaLayout(n, width, me >= 0, size);
+  cards.style.height = `${Math.round(2 * ry + size.h)}px`;
+  list.forEach((card, i) => {
+    const seat = (i - Math.max(me, 0) + n) % n;
+    const pt = points[seat];
+    card.style.height = `${size.h}px`;
+    card.style.left = `${Math.round(width / 2 + pt.x * rx - size.w / 2)}px`;
+    card.style.top = `${Math.round(ry + pt.y * ry)}px`;
+  });
 }
 
 // ---------- 공격 화살표 (명중 단계부터 끝까지 남는다) ----------
@@ -1040,7 +1115,7 @@ function svg(name, attrs) {
 }
 
 // 화살표는 카드 뒤에 그려 이름·표시 글자를 가리지 않는다 (캐릭터 그림이 선 끝을 덮음).
-// 공격한 사람 → 대상으로 휘어진 화살표. 바로 옆 카드를 가로지르지 않게 휘고, 서로 쏜 두 화살표는 반대쪽으로 휜다.
+// 공격한 사람 카드 테두리 → 대상 카드 테두리로 살짝 휜 화살표. 서로 쏜 두 화살표는 반대쪽으로 휜다.
 // 서로를 겨눠 상쇄된 공격은 곧은 선 하나와 가운데 ⚡로 그린다. 결과 아이콘을 화살표 위에 붙인다 (색만으로 구분하지 않음).
 function drawArrows(result) {
   const layer = $('arena-lines');
@@ -1048,17 +1123,18 @@ function drawArrows(result) {
   if (!result) return;
   const box = $('arena').getBoundingClientRect();
   layer.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
-  const R = 32; // 캐릭터 반지름 + 여백
   const drawnClash = new Set();
   for (const atk of result.attacks) {
     if (atk.skill === ULTIMATE) continue; // 원기옥은 무대 전체 연출과 카드 표시로 보여 준다
-    const a = cardCenter(atk.attackerId);
-    const b = cardCenter(atk.targetId);
-    if (!a || !b) continue;
+    const ra = cardRect(atk.attackerId);
+    const rb = cardRect(atk.targetId);
+    if (!ra || !rb) continue;
+    const a = { x: ra.cx, y: ra.cy };
+    const b = { x: rb.cx, y: rb.cy };
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     const len = Math.hypot(dx, dy);
-    if (len < R * 2) continue;
+    if (len < 10) continue;
     const ux = dx / len;
     const uy = dy / len;
     const color = ARROW_COLOR[atk.outcome] || 'var(--text)';
@@ -1067,23 +1143,24 @@ function drawArrows(result) {
       const pair = [atk.attackerId, atk.targetId].sort().join('|');
       if (drawnClash.has(pair)) continue;
       drawnClash.add(pair);
-      g.appendChild(svg('line', { x1: a.x + ux * R, y1: a.y + uy * R, x2: b.x - ux * R, y2: b.y - uy * R, stroke: color }));
+      const s0 = edgePoint(ra, ux, uy);
+      const e0 = edgePoint(rb, -ux, -uy);
+      g.appendChild(svg('line', { x1: s0.x, y1: s0.y, x2: e0.x, y2: e0.y, stroke: color }));
       appendArrowLabel(g, (a.x + b.x) / 2, (a.y + b.y) / 2, '⚡', color);
       layer.appendChild(g);
       continue;
     }
     // 진행 방향의 왼쪽으로 휜다. 서로 쏜 화살표는 방향이 반대라 자연히 반대쪽으로 갈라진다.
-    const bend = Math.min(60, len * 0.22);
+    const bend = Math.min(28, len * 0.12);
     const cx = (a.x + b.x) / 2 + uy * bend;
     const cy = (a.y + b.y) / 2 - ux * bend;
-    const sx = a.x + ux * R;
-    const sy = a.y + uy * R;
-    // 끝점: 대상 쪽에서 곡선의 접선 방향으로 R만큼 물러난 곳
+    // 시작·끝: 카드 테두리에서 (카드가 선을 가리지 않게). 곡선의 접선 방향으로 잡는다.
+    const so = Math.hypot(cx - a.x, cy - a.y) || 1;
+    const { x: sx, y: sy } = edgePoint(ra, (cx - a.x) / so, (cy - a.y) / so);
     const tx = b.x - cx;
     const ty = b.y - cy;
     const tl = Math.hypot(tx, ty) || 1;
-    const ex = b.x - (tx / tl) * R;
-    const ey = b.y - (ty / tl) * R;
+    const { x: ex, y: ey } = edgePoint(rb, -tx / tl, -ty / tl);
     g.appendChild(svg('path', { d: `M ${sx} ${sy} Q ${cx} ${cy} ${ex} ${ey}`, stroke: color }));
     // 화살촉
     const hx = tx / tl;
@@ -1100,6 +1177,22 @@ function drawArrows(result) {
     appendArrowLabel(g, lx, ly, IMPACT_LABEL[atk.outcome].split(' ')[0], color);
     layer.appendChild(g);
   }
+}
+
+// 무대 기준 카드 사각형과 가운데
+function cardRect(playerId) {
+  const card = $('arena-cards').querySelector(`[data-player="${playerId}"]`);
+  if (!card) return null;
+  const box = $('arena').getBoundingClientRect();
+  const r = card.getBoundingClientRect();
+  return { cx: r.left - box.left + r.width / 2, cy: r.top - box.top + r.height / 2, hw: r.width / 2, hh: r.height / 2 };
+}
+
+// 카드 가운데에서 (ux, uy) 방향으로 나갈 때 카드 테두리(+여백)와 만나는 점
+function edgePoint(rect, ux, uy) {
+  const gap = 4;
+  const t = Math.min(ux ? (rect.hw + gap) / Math.abs(ux) : Infinity, uy ? (rect.hh + gap) / Math.abs(uy) : Infinity);
+  return { x: rect.cx + ux * t, y: rect.cy + uy * t };
 }
 
 function appendArrowLabel(g, x, y, icon, color) {
