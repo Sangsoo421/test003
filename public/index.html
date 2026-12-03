@@ -270,12 +270,20 @@
     <!-- S-06 결과 공개 -->
     <section id="screen-reveal" class="screen" aria-labelledby="reveal-title" hidden>
       <h2 id="reveal-title" tabindex="-1">결과 공개</h2>
+      <!-- 연출이 끝나면 나에게 무슨 일이 있었는지 크게 보여 준다 -->
+      <div id="my-result" class="my-result" hidden>
+        <p id="my-result-main" class="my-result-main"></p>
+        <ul id="my-result-details" class="my-result-details"></ul>
+      </div>
       <div class="arena" id="arena">
         <div id="arena-cards" class="arena-cards"></div>
+        <!-- 공격 화살표: 공격한 사람 → 대상, 결과 아이콘 포함 (명중 단계부터 끝까지 남음) -->
+        <svg id="arena-lines" class="arena-lines" aria-hidden="true"></svg>
         <div id="arena-fx" class="arena-fx" aria-hidden="true"></div>
         <div id="reveal-stage" class="reveal-stage" aria-hidden="true"></div>
       </div>
       <p id="reveal-caption" class="reveal-caption" aria-live="polite"></p>
+      <button type="button" id="btn-replay" class="btn btn-secondary" hidden>🔁 느리게 다시 보기</button>
       <div id="reveal-summary" class="card stack" hidden>
         <h3>라운드 요약</h3>
         <ul id="summary-list" class="summary-list"></ul>

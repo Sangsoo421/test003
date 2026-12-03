@@ -1335,6 +1335,112 @@ legend {
   }
 }
 
+/* 맞은 카드에: 누가 무엇으로 노렸는지. 뒤로 지나가는 화살표에 가리지 않게 바탕을 깐다. */
+.impact-from,
+.arena-card .reveal-target {
+  max-width: 100%;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: rgb(13 18 38 / 80%);
+  overflow-wrap: anywhere;
+}
+
+.impact-from {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+/* 카드가 화살표 위에 온다 */
+.arena-cards {
+  position: relative;
+  z-index: 1;
+}
+
+/* 공격 화살표 레이어 (카드 뒤, 누르기는 막지 않음) */
+.arena-lines {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.arena-lines path,
+.arena-lines line {
+  fill: none;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  opacity: 0.9;
+  filter: drop-shadow(0 0 3px rgb(0 0 0 / 70%));
+}
+
+.arena-lines .arrow-badge {
+  stroke-width: 2.5;
+}
+
+.arena-lines .arrow-icon {
+  font-size: 14px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .arena-lines .arrow {
+    animation: arrow-in 0.35s ease-out;
+  }
+}
+
+@keyframes arrow-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* 내 결과 한 줄 (결과 공개 화면 맨 위) */
+.my-result {
+  --c: var(--text-muted);
+  margin-bottom: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 2px solid var(--c);
+  border-left-width: 8px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  animation: pop 0.35s ease-out;
+}
+
+.my-result.is-out {
+  --c: var(--danger);
+}
+
+.my-result.is-win {
+  --c: var(--accent);
+}
+
+.my-result.is-safe {
+  --c: var(--skill-mak);
+}
+
+.my-result-main {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.my-result-details {
+  margin: var(--sp-2) 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  font-size: var(--fs-sm);
+}
+
+#btn-replay {
+  width: 100%;
+  margin-top: var(--sp-2);
+}
+
 .impact-list {
   display: flex;
   flex-direction: column;
@@ -1424,6 +1530,7 @@ legend {
 
 .arena-fx {
   position: absolute;
+  z-index: 2; /* 날아가는 이펙트는 카드 위 */
   inset: 0;
   pointer-events: none;
 }
@@ -1609,6 +1716,7 @@ legend {
 
 .reveal-stage {
   position: absolute;
+  z-index: 3; /* 카운트다운·원기옥 글자는 맨 위 */
   inset: 0;
   display: grid;
   place-items: center;
