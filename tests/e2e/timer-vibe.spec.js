@@ -85,7 +85,7 @@ test('파에 맞으면 강한 진동, 파를 막거나 상쇄되면 약한 진�
 test('@smoke 빠른 말: 누르면 바로 내 캐릭터 옆 말풍선으로 보내지고, 화면이 옆으로 넘치지 않음', async ({ game }) => {
   const { host: A, players } = await game.lobby(2);
   const [, B] = players;
-  await A.click('#btn-chat');
+  await expect(A.locator('#chat-bar')).toBeVisible(); // 처음부터 떠 있다
   const quick = A.locator('.chat-quick-btn');
   expect(await quick.count()).toBeGreaterThanOrEqual(8);
   await A.locator('.chat-quick-btn', { hasText: '쏘지 마세요' }).click();
@@ -104,4 +104,36 @@ test('@smoke 빠른 말: 누르면 바로 내 캐릭터 옆 말풍선으로 보�
   const decide = await A.locator('#btn-decide').boundingBox();
   const bar = await A.locator('#chat-bar').boundingBox();
   expect(decide.y + decide.height).toBeLessThanOrEqual(bar.y + 1);
+});
+
+test('@smoke 이모지 반응은 크게 뜨고, 아웃되거나 관전 중이면 응원·구경 문구로 바뀜', async ({ game }) => {
+  const { host: A, players } = await game.lobby(3);
+  const [, B, C] = players;
+  await game.start(players);
+  const late = await game.player('늦은이');
+  await late.goto(`${late.baseUrl}/room/${await A.evaluate(() => state.code)}`);
+  await late.joinForm('늦은이', 5);
+  await late.waitScreen('screen-round');
+  const everyone = [...players, late];
+
+  // 이모지 반응: 말풍선에 이모지만 크게
+  await expect(A.locator('.chat-react-btn')).toHaveCount(5);
+  await A.locator('.chat-react-btn', { hasText: '👏' }).click();
+  const bubble = B.locator(`.chat-bubble[data-player="${A.pid}"]`);
+  await expect(bubble).toHaveClass(/is-emoji/);
+  await expect(bubble.locator('.chat-bubble-text')).toHaveText('👏');
+
+  // 플레이어는 게임용 빠른 말, 관전자(게임 중에 들어온 사람)는 구경 문구
+  await expect(B.locator('.chat-quick-btn', { hasText: '쏘지 마세요' })).toHaveCount(1);
+  await expect(late.locator('.chat-quick-btn', { hasText: '구경할게요' })).toHaveCount(1);
+  await expect(late.locator('.chat-quick-btn', { hasText: '쏘지 마세요' })).toHaveCount(0);
+
+  // B가 아웃되면 B도 응원·구경 문구로 바뀌고, 관전 문구도 보낼 수 있다
+  await game.round(A, [[A, '파', B], [B, '아'], [C, '아']], everyone);
+  await game.next(A, everyone);
+  await expect(B.locator('.chat-quick-btn', { hasText: '힘내세요' })).toHaveCount(1);
+  await expect(B.locator('.chat-quick-btn', { hasText: '쏘지 마세요' })).toHaveCount(0);
+  await expect(A.locator('.chat-quick-btn', { hasText: '쏘지 마세요' })).toHaveCount(1);
+  await B.locator('.chat-quick-btn', { hasText: '힘내세요' }).click();
+  await expect(A.locator(`.chat-bubble[data-player="${B.pid}"] .chat-bubble-text`)).toHaveText('📣 힘내세요!');
 });

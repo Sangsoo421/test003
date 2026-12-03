@@ -102,9 +102,10 @@ async function bubbleNextToAvatar(viewer, speaker, scope) {
 test('@smoke 채팅: 보낸 말이 모두의 화면에서 내 캐릭터 옆 말풍선으로 떴다가 사라짐', async ({ game }) => {
   const { host: A, players } = await game.lobby(3);
   const [, B, C] = players;
+  // 빠른 말 줄은 방에 들어오면 처음부터 화면 아래에 떠 있다
   await expect(A.locator('#btn-chat')).toBeVisible();
-  await A.click('#btn-chat');
   await expect(A.locator('#chat-bar')).toBeVisible();
+  await expect(A.locator('#btn-chat')).toHaveAttribute('aria-expanded', 'true');
   // 직접 입력칸은 없고 빠른 말만 있다
   await expect(A.locator('#input-chat')).toHaveCount(0);
   await A.locator('.chat-quick-btn', { hasText: '쏘지 마세요' }).click();
@@ -124,7 +125,6 @@ test('@smoke 채팅: 보낸 말이 모두의 화면에서 내 캐릭터 옆 말�
   // 입력줄이 열려 있어도 시작 버튼은 그 위로 올라와 누를 수 있다
   await game.start(players);
   // 게임 중: 상태창의 캐릭터 옆
-  await C.click('#btn-chat');
   await C.locator('.chat-quick-btn', { hasText: '파 간다' }).click();
   await bubbleNextToAvatar(B, C, '#status-panel');
   await B.screenshot({ path: path.join(SHOT_DIR, `chat-round-${test.info().project.name}.png`) });
@@ -136,8 +136,14 @@ test('@smoke 채팅: 보낸 말이 모두의 화면에서 내 캐릭터 옆 말�
   await B.click('#btn-rules');
   await expect(B.locator(`.chat-bubble[data-player="${C.pid}"]`)).toHaveClass(/is-floating/);
   await expect(B.locator(`.chat-bubble[data-player="${C.pid}"] .chat-bubble-name`)).toBeVisible();
+  // 숨기면 새로고침해도 숨긴 채로, 💬로 다시 연다
   await C.click('#btn-chat-close');
   await expect(C.locator('#chat-bar')).toBeHidden();
+  await C.reload();
+  await C.waitScreen('screen-round');
+  await expect(C.locator('#chat-bar')).toBeHidden();
+  await C.click('#btn-chat');
+  await expect(C.locator('#chat-bar')).toBeVisible();
 });
 
 test('채팅: 서버는 빠른 말이 아닌 말(직접 입력·HTML·빈 값), 방 밖 사람, 도배를 거부', async ({ game }) => {
@@ -148,8 +154,11 @@ test('채팅: 서버는 빠른 말이 아닌 말(직접 입력·HTML·빈 값), 
   expect((await A.emitAck('chat:send', { text: { toString: 'x' } })).ok).toBe(false);
   expect((await A.emitAck('chat:send', { text: '안녕 <b>모두</b>' })).ok).toBe(false);
   expect((await A.emitAck('chat:send', { text: '직접 쓴 말' })).ok).toBe(false);
-  for (let i = 0; i < 5; i++) expect((await A.emitAck('chat:send', { text: '😱 헉!' })).ok).toBe(true);
-  expect((await A.emitAck('chat:send', { text: '😱 헉!' })).ok).toBe(false);
+  // 3초에 2개까지
+  for (let i = 0; i < 2; i++) expect((await A.emitAck('chat:send', { text: '😱 헉!' })).ok).toBe(true);
+  expect((await A.emitAck('chat:send', { text: '👍' })).ok).toBe(false);
+  await A.waitForTimeout(3100);
+  expect((await A.emitAck('chat:send', { text: '👍' })).ok).toBe(true);
 
   // 입장 화면에만 있는 사람(참가 전)은 채팅을 보내지도 받지도 못한다.
   const outsider = await game.player('밖');

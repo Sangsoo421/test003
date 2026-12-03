@@ -371,23 +371,30 @@ test('채팅: 직접 입력한 말·빈 값·문자열 아님은 거부 (빠른 
   assert.ok(chat.addMessage(room, null, '🤝 굿 게임!', 0).error);
 });
 
-test('채팅: 빠른 말 목록이 서버와 화면(app.js)에서 같음, 각오해는 빠지고 나이스 샷·굿 게임은 있음', () => {
+test('채팅: 빠른 말·관전 문구·이모지 목록이 서버와 화면(app.js)에서 같음, 각오해는 빠지고 나이스 샷·굿 게임은 있음', () => {
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'public', 'app.js'), 'utf8');
-  const block = src.match(/const QUICK_CHATS = \[([\s\S]*?)\];/)[1];
-  const client = [...block.matchAll(/'([^']+)'/g)].map((m) => m[1]);
-  assert.deepEqual(client, [...chat.QUICK_CHATS]);
+  for (const name of ['QUICK_CHATS', 'SPECTATOR_CHATS', 'REACTIONS']) {
+    const block = src.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\];`))[1];
+    const client = [...block.matchAll(/'([^']+)'/g)].map((m) => m[1]);
+    assert.deepEqual(client, [...chat[name]], name);
+  }
   assert.ok(chat.QUICK_CHATS.includes('🎯 나이스 샷!'));
   assert.ok(chat.QUICK_CHATS.includes('🤝 굿 게임!'));
   assert.ok(!chat.QUICK_CHATS.some((t) => t.includes('각오해')));
 });
 
-test('채팅: 5초에 5개까지만 보낼 수 있음', () => {
+test('채팅: 3초에 2개까지만 보낼 수 있음, 관전 문구·이모지도 보낼 수 있음', () => {
+  assert.equal(chat.RATE_MAX, 2);
+  assert.equal(chat.RATE_WINDOW_MS, 3000);
   const room = rooms.createRoom('chat-secret-3');
   const { player } = rooms.addPlayer(room, { secret: 's1', nickname: '하나', avatarId: 'char-01' });
   const text = chat.QUICK_CHATS[0];
   for (let i = 0; i < chat.RATE_MAX; i++) assert.ok(chat.addMessage(room, player, text, 1000 + i).message);
   assert.ok(chat.addMessage(room, player, text, 1010).error);
   assert.ok(chat.addMessage(room, player, text, 1000 + chat.RATE_WINDOW_MS + 10).message);
+  assert.ok(chat.addMessage(room, player, '👀 구경할게요', 9000).message);
+  assert.ok(chat.addMessage(room, player, '👏', 9001).message);
+  assert.ok(chat.addMessage(room, player, '🤬', 20000).error); // 목록에 없는 이모지
 });
 
 test('F-03 보이지 않는 글자만으로 된 닉네임은 거부하고, 섞여 있으면 지운다', () => {

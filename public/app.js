@@ -1118,6 +1118,7 @@ const bubbles = new Map(); // 공개 ID → { el, until }
 let bubbleFrame = null;
 
 function bubbleDuration(text) {
+  if (REACTIONS.includes(text)) return 3000; // 이모지 반응은 짧게
   return Math.min(9000, 4000 + [...text].length * 90);
 }
 
@@ -1126,7 +1127,7 @@ function resetChat() {
   cancelAnimationFrame(bubbleFrame);
   bubbleFrame = null;
   $('chat-bubbles').replaceChildren();
-  setChatOpen(false, { focus: false });
+  applyChatOpen(false); // 방을 떠날 때 숨길 뿐, 사용자가 고른 열림/숨김 설정은 바꾸지 않는다
 }
 
 // 캐릭터 이미지에 붙이는 표시. 말풍선이 이 위치를 찾아 붙는다.
@@ -1202,6 +1203,7 @@ function showBubble(message) {
   const mine = Boolean(state.room) && message.playerId === state.room.you;
   const bubble = el('div', undefined, mine ? 'chat-bubble is-mine' : 'chat-bubble');
   if (message.bot) bubble.classList.add('is-bot');
+  if (REACTIONS.includes(message.text)) bubble.classList.add('is-emoji');
   bubble.dataset.player = message.playerId;
   bubble.appendChild(el('span', message.nickname, 'chat-bubble-name'));
   bubble.appendChild(el('span', message.text, 'chat-bubble-text'));
@@ -1213,18 +1215,26 @@ function showBubble(message) {
 }
 
 // 방에 참가한 사람에게만 채팅 버튼을 보여준다.
+// 빠른 말 줄은 방에 참가해 있는 동안 화면 아래에 늘 떠 있다. 💬·✕로 숨기면 그 선택을 기억한다 (dbg.chatBar).
 function renderChatButton() {
   const member = Boolean(state.room && state.room.you);
   $('btn-chat').hidden = !member;
-  if (!member && !$('chat-bar').hidden) setChatOpen(false, { focus: false });
+  const open = member && readStorage('dbg.chatBar') !== 'off';
+  applyChatOpen(open);
+  if (member) renderQuickChats();
 }
 
-function setChatOpen(open, { focus = true } = {}) {
+function applyChatOpen(open) {
   $('chat-bar').hidden = !open;
   document.body.classList.toggle('chat-open', open);
   $('btn-chat').setAttribute('aria-expanded', String(open));
+}
+
+function setChatOpen(open, { focus = true } = {}) {
+  writeStorage('dbg.chatBar', open ? 'on' : 'off');
+  applyChatOpen(open);
   if (!focus) return;
-  if (open) $('chat-quick').querySelector('button').focus({ preventScroll: true });
+  if (open) $('chat-reactions').querySelector('button').focus({ preventScroll: true });
   else $('btn-chat').focus({ preventScroll: true });
 }
 
@@ -1244,7 +1254,8 @@ socket.on('chat:message', ({ code, message } = {}) => {
 
 // ---------- 빠른 말 ----------
 // 채팅은 직접 입력 없이 빠른 말로만 한다. 누르면 바로 말풍선으로 보내진다.
-// server/chat.js의 QUICK_CHATS와 같아야 한다. 서버는 이 목록에 없는 말을 거부한다.
+// 세 목록은 server/chat.js의 같은 이름 목록과 같아야 한다. 서버는 목록에 없는 말을 거부한다.
+// 게임 중 플레이어가 쓰는 빠른 말
 const QUICK_CHATS = [
   '🙅 쏘지 마세요!',
   '🛡️ 막을 거예요~',
@@ -1258,19 +1269,60 @@ const QUICK_CHATS = [
   '🤝 굿 게임!',
 ];
 
-for (const text of QUICK_CHATS) {
+// 아웃됐거나 관전 중일 때 보여 주는 빠른 말
+const SPECTATOR_CHATS = [
+  '👀 구경할게요',
+  '📣 힘내세요!',
+  '🍿 꿀잼이에요',
+  '😭 다음 판엔 꼭!',
+  '🎯 나이스 샷!',
+  '😂 ㅋㅋㅋㅋ',
+  '😱 헉!',
+  '🤝 굿 게임!',
+];
+
+// 이모지 하나로 보내는 반응
+const REACTIONS = ['👍', '😂', '😱', '😡', '👏'];
+
+function sendQuick(btn, text) {
+  btn.disabled = true;
+  socket.emit('chat:send', { text }, (res) => {
+    btn.disabled = false;
+    if (!res || !res.ok) toast((res && res.error) || '메시지를 보내지 못했습니다.');
+  });
+}
+
+function quickButton(text, className, label) {
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = 'chat-quick-btn';
+  btn.className = className;
   btn.textContent = text;
-  btn.addEventListener('click', () => {
-    btn.disabled = true;
-    socket.emit('chat:send', { text }, (res) => {
-      btn.disabled = false;
-      if (!res || !res.ok) toast((res && res.error) || '메시지를 보내지 못했습니다.');
-    });
-  });
-  $('chat-quick').appendChild(btn);
+  if (label) btn.setAttribute('aria-label', label);
+  btn.addEventListener('click', () => sendQuick(btn, text));
+  return btn;
+}
+
+const REACTION_LABELS = { '👍': '좋아요', '😂': '웃겨요', '😱': '놀라워요', '😡': '화나요', '👏': '박수' };
+for (const emoji of REACTIONS) {
+  $('chat-reactions').insertBefore(quickButton(emoji, 'chat-react-btn', `${REACTION_LABELS[emoji]} 반응 보내기`), $('btn-chat-close'));
+}
+
+// 게임 중에 아웃됐거나(F-26) 관전 중(F-05)이면 응원·구경 문구로 바꾼다.
+function isWatching(room) {
+  const self = room && room.players.find((p) => p.id === room.you);
+  if (!self || !self.playing) return false;
+  const inGame = room.status === 'choosing' || room.status === 'revealing';
+  return inGame && (!self.inGame || !self.alive);
+}
+
+function renderQuickChats() {
+  const watching = isWatching(state.room);
+  const box = $('chat-quick');
+  if (box.dataset.set === (watching ? 'watch' : 'play')) return;
+  box.dataset.set = watching ? 'watch' : 'play';
+  box.setAttribute('aria-label', watching ? '관전용 빠른 말 (누르면 바로 보내요)' : '빠른 말 (누르면 바로 보내요)');
+  box.replaceChildren(...(watching ? SPECTATOR_CHATS : QUICK_CHATS).map((t) => quickButton(t, 'chat-quick-btn')));
+  box.scrollLeft = 0;
 }
 
 // ---------- 서버 상태 반영 ----------

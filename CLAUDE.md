@@ -49,7 +49,7 @@ Server code has three layers. Keep the first two free of sockets and timers so t
   - `safeKi()` treats a corrupt ki value as 0.
 - **`server/game.js`:** round flow (start, submit and cancel, reveal or force, next round, back to lobby, ranking). It changes the room object and returns `{ ok }` or `{ error }`. It stores only the normalized action, never the raw request.
 - **`server/rooms.js`:** the room registry, joining (nickname, avatar, and 8-player checks), host transfer, and `publicState()`.
-- **`server/chat.js`:** participant chat (speech bubbles). **There is no free-text chat:** `addMessage()` accepts only a phrase from `QUICK_CHATS` (NFC-normalized and trimmed, via `parseQuickChat()`), allows 5 messages per 5 s per player, and numbers it with `room.chatSeq`. `QUICK_CHATS` is defined twice, here and in `public/app.js`; change both together (a unit test checks they match). Messages are not stored. Per-player send times live in `player.chatTimes`, which `publicState()` never copies.
+- **`server/chat.js`:** participant chat (speech bubbles). **There is no free-text chat:** `addMessage()` accepts only a phrase from `QUICK_CHATS`, `SPECTATOR_CHATS` or `REACTIONS` (NFC-normalized and trimmed, via `parseQuickChat()`), allows 2 messages per 3 s per player, and numbers it with `room.chatSeq`. The three lists are defined twice, here and in `public/app.js`; change both together (a unit test checks they match). Messages are not stored. Per-player send times live in `player.chatTimes`, which `publicState()` never copies.
 - **`server/bot.js`:** the nudge bot (진행봇). `nudge(room, now, roundMs)` returns a chat message for the players who haven't chosen yet, or `null`. It nudges at 50%, 5/6 and 100% of the round time, then every third of it after, at most `MAX_NUDGES` (6) times per round; `room.nudgeStep` (reset by `game.js` each round) keeps it from repeating. A message has `playerId: 'bot'`, `bot: true` and `targets` (the public IDs being nudged).
 - **`server/index.js`:** Socket.IO wiring plus timers (leave grace, room cleanup, the 1-second nudge-bot tick) and the `/qr/:code` SVG endpoint.
 
@@ -67,9 +67,10 @@ How the pieces fit:
   - `room:enter`: a member is reattached (F-06). `room:leave` (sent by `goStart()`) detaches the socket from its room without disconnecting. A non-member joins the `watch:<code>` socket room, where `room:avatars` keeps the join screen's taken-avatar list live.
   - `round:submit` and `round:cancel` carry `round`, so late requests for an earlier round are rejected.
   - **Chat (F-34~F-37):** `chat:send { text }` works only for a socket attached to the room (players, spectators, host-only hosts; not people still on the join screen). The server sends `chat:message { code, message }` to the Socket.IO room; there is no history.
-    - There is no chat window and no text input. The 💬 top-bar button opens a one-line bar (`#chat-bar`) of quick-phrase buttons; while it's open, `body.chat-open` lifts `.sticky-actions` above it.
+    - There is no chat window and no text input. The quick-chat bar (`<aside id="chat-bar">`) is shown at the bottom by default whenever the viewer is a room member. Row 1 is the `REACTIONS` emoji buttons plus ✕ (hide); row 2 is the phrase buttons. The 💬 top-bar button and ✕ toggle it, and the choice is stored in `localStorage` as `dbg.chatBar` (`setChatOpen()`; `applyChatOpen()` only shows or hides, e.g. when leaving a room, without changing the stored choice). While it's open, `body.chat-open` lifts `.sticky-actions` above it.
     - Each message shows as a speech bubble next to the sender's character for 4–9 s (`showBubble()`). Bubbles live in the fixed, `pointer-events: none` layer `#chat-bubbles` and `layoutBubbles()` repositions them every animation frame while any are showing, so they survive re-renders and scrolling.
-    - **Quick chat:** `#chat-quick` holds the `QUICK_CHATS` phrases; tapping one sends it with `chat:send`. The row scrolls sideways inside itself, never the page.
+    - **Quick chat:** `renderQuickChats()` fills `#chat-quick` with `QUICK_CHATS`, or with `SPECTATOR_CHATS` while `isWatching()` (a playing member who is eliminated or spectating during a game; host-only hosts keep `QUICK_CHATS`). Tapping a button sends it with `chat:send`. The row scrolls sideways inside itself, never the page.
+    - **Emoji reactions** (`REACTIONS`) show as a larger, shorter bubble (`.is-emoji`, 3 s).
     - **Nudge bot bubbles** (`.is-bot`) have no anchor, so they float at the top with the name 🤖 진행봇.
     - Bubbles find the character through `data-chat-anchor="<public ID>"`, which `chatAnchor()` adds to avatars in the lobby list, status panel, reveal arena and ranking. Search order: the current screen, then the status panel. If none is visible (rules screen, scrolled out of the status list), the bubble floats at the top with the nickname (`.is-floating`). Add `chatAnchor()` to any new place that shows a player's avatar.
 - **Round time limit (added after the PRD):** `game.js` sets `room.roundStartedAt` when a round starts choosing. `broadcast()` sends `roundMs` and `roundElapsedMs`, and the client's `syncRoundTimer()` fixes a `performance.now()` deadline once per round, so every phone shows the same time. **Running out of time never advances the round:** the timer shows "시간 초과", players can still choose, and only the host's 결과 확인 / 강제 진행 moves on. Under 10 s it changes text and icon too, not just color.
@@ -110,7 +111,7 @@ How the pieces fit:
   - actions from eliminated players or spectators;
   - host-only actions sent by someone who is not the host;
   - actions for a round that has already been revealed;
-  - chat from a socket not attached to the room, chat that is not exactly one of the `QUICK_CHATS` phrases (free text, HTML, empty, not a string), and more than 5 messages per 5 s.
+  - chat from a socket not attached to the room, chat that is not exactly one of the allowed phrases or reactions (free text, HTML, empty, not a string), and more than 2 messages per 3 s.
 
   Judging must run only once per round, even if "결과 확인" is pressed twice or by two people at once.
 - **Rule details that are easy to get wrong** (§3.2–3.3, plus '원'):
@@ -164,7 +165,7 @@ Each of these had a failing E2E test that now passes; keep the behavior:
     - Each page gets helpers: `page.pid` (the public ID), `page.choose()`, `page.emitAck()` for raw socket requests, and `page.frames_`, which records received WebSocket frames from before connect.
     - The fixture fails any test that logs a console or page error. `game.allowErrors` takes regexes, and is meant for noise the tool itself causes (for example, going offline).
   - **Screenshots:** `ui.spec.js` writes them to `screenshots/` at 360, 768 and 1440 px, and runs axe on each.
-  - **`timer-vibe.spec.js`:** the round timer, the nudge bot (and that time-out doesn't advance the round), quick chat, and vibration (it replaces `navigator.vibrate` with a recorder).
+  - **`timer-vibe.spec.js`:** the round timer, the nudge bot (and that time-out doesn't advance the round), quick chat, emoji reactions, spectator phrases, and vibration (it replaces `navigator.vibrate` with a recorder).
   - **`genki-chat.spec.js`:** '원' judging, its reveal effect (also with reduced motion), and the chat bubbles. The bubble test checks that a bubble sits right above or below the sender's `[data-chat-anchor]` avatar.
 - **Selector gotcha:** `data-skill` also appears on the rules screen's cards and example chips. Select skill buttons with `.skill-btn[data-skill="파"]`, and target buttons with `[data-target="<public ID>"]`.
 - **Waiting on reveal phases:** use `waitForFunction(() => state.reveal.phase === '…', null, { polling: 30 })`. The default `requestAnimationFrame` polling stalls in background pages, and `expect().toHaveText` polling can miss the 0.6-second countdown steps.

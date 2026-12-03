@@ -3,7 +3,8 @@
 // 참가자 채팅 (캐릭터 옆 말풍선). 직접 입력은 없고, 정해진 빠른 말만 보낼 수 있다.
 // 메시지를 검증만 하고 보관하지 않는다. 소켓·타이머는 다루지 않는다.
 
-// 빠른 말 목록. public/app.js의 QUICK_CHATS와 같아야 한다 (tests/game.test.js가 확인).
+// 아래 세 목록은 public/app.js의 같은 이름 목록과 같아야 한다 (tests/game.test.js가 확인).
+// 게임 중 플레이어가 쓰는 빠른 말
 const QUICK_CHATS = Object.freeze([
   '🙅 쏘지 마세요!',
   '🛡️ 막을 거예요~',
@@ -16,9 +17,24 @@ const QUICK_CHATS = Object.freeze([
   '😱 헉!',
   '🤝 굿 게임!',
 ]);
-const ALLOWED = new Set(QUICK_CHATS);
-const RATE_WINDOW_MS = 5000; // 이 시간 동안
-const RATE_MAX = 5; // 최대 이만큼 보낼 수 있다
+// 아웃됐거나 관전 중인 사람에게 보여 주는 빠른 말
+const SPECTATOR_CHATS = Object.freeze([
+  '👀 구경할게요',
+  '📣 힘내세요!',
+  '🍿 꿀잼이에요',
+  '😭 다음 판엔 꼭!',
+  '🎯 나이스 샷!',
+  '😂 ㅋㅋㅋㅋ',
+  '😱 헉!',
+  '🤝 굿 게임!',
+]);
+// 이모지 하나로 보내는 반응 (말풍선이 크게, 짧게 뜬다)
+const REACTIONS = Object.freeze(['👍', '😂', '😱', '😡', '👏']);
+// 화면에 보여 주는 목록과 상관없이, 서버는 세 목록 중 하나에 있는 말이면 받는다.
+const ALLOWED = new Set([...QUICK_CHATS, ...SPECTATOR_CHATS, ...REACTIONS]);
+// 버튼만 누르면 되니 도배가 쉬워 제한을 좁게 둔다: 3초에 2개까지.
+const RATE_WINDOW_MS = 3000; // 이 시간 동안
+const RATE_MAX = 2; // 최대 이만큼 보낼 수 있다
 
 // 빠른 말 목록에 있는 문구면 그 문구, 아니면 null.
 function parseQuickChat(text) {
@@ -47,4 +63,4 @@ function addMessage(room, player, rawText, now = Date.now()) {
   return { message };
 }
 
-module.exports = { QUICK_CHATS, RATE_MAX, RATE_WINDOW_MS, parseQuickChat, addMessage };
+module.exports = { QUICK_CHATS, SPECTATOR_CHATS, REACTIONS, RATE_MAX, RATE_WINDOW_MS, parseQuickChat, addMessage };

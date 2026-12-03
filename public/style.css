@@ -1907,8 +1907,8 @@ legend {
   bottom: 0;
   z-index: 40;
   display: flex;
-  align-items: center;
-  gap: var(--sp-2);
+  flex-direction: column;
+  gap: 6px;
   width: 100%;
   max-width: var(--content);
   padding: var(--sp-2) var(--sp-4) calc(var(--sp-2) + env(safe-area-inset-bottom));
@@ -1929,14 +1929,50 @@ legend {
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
-  flex: 1;
-  min-width: 0;
-  margin-left: calc(-1 * var(--sp-4));
-  padding-left: var(--sp-4);
+  margin: 0 calc(-1 * var(--sp-4));
+  padding: 0 var(--sp-4);
 }
 
-.chat-bar #btn-chat-close {
+/* 이모지 반응 줄: 44px 정사각 버튼, 숨기기 버튼은 오른쪽 끝 */
+.chat-reactions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chat-react-btn {
   flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface-2);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.chat-react-btn:active {
+  transform: scale(0.9);
+}
+
+.chat-react-btn:disabled {
+  opacity: 0.6;
+}
+
+.chat-reactions .chat-hide {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  margin-left: auto;
+}
+
+/* 이모지 반응 말풍선: 글자 없이 이모지만 크게 */
+.chat-bubble.is-emoji {
+  padding: 2px 10px;
+  font-size: 1.9rem;
+  line-height: 1.2;
 }
 
 .chat-quick::-webkit-scrollbar {
@@ -1967,11 +2003,11 @@ legend {
 }
 
 body.chat-open #app {
-  padding-bottom: 80px;
+  padding-bottom: 130px;
 }
 
 body.chat-open .sticky-actions {
-  bottom: 62px;
+  bottom: calc(112px + env(safe-area-inset-bottom));
 }
 
 /* 진행봇 말풍선 */
