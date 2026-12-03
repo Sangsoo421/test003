@@ -380,3 +380,17 @@ test('채팅: 5초에 5개까지만 보낼 수 있음', () => {
   assert.ok(chat.addMessage(room, player, '또', 1010).error);
   assert.ok(chat.addMessage(room, player, '이제 됨', 1000 + chat.RATE_WINDOW_MS + 10).message);
 });
+
+test('F-03 보이지 않는 글자만으로 된 닉네임은 거부하고, 섞여 있으면 지운다', () => {
+  const room = rooms.createRoom('creator-secret-123456');
+  for (const bad of ['​​', '‍', 'ㅤ', '⠀﻿', ' ‎⁠ ', '\u0000']) {
+    const res = rooms.addPlayer(room, { secret: `s-${bad.length}`, nickname: bad, avatarId: 'char-01' });
+    assert.ok(res.error, `받아들여짐: ${JSON.stringify(bad)}`);
+  }
+  const ok = rooms.addPlayer(room, { secret: 's-ok', nickname: '가​나', avatarId: 'char-01' });
+  assert.equal(ok.player.nickname, '가나');
+  // 보이지 않는 글자를 넣어 같은 닉네임을 피할 수 없다
+  assert.ok(rooms.addPlayer(room, { secret: 's-dup', nickname: '​가나', avatarId: 'char-02' }).error);
+  // 이모지를 잇는 ZWJ는 남긴다
+  assert.equal(rooms.normalizeNickname('👨‍👩'), '👨‍👩');
+});
