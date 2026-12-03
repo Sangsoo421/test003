@@ -86,6 +86,8 @@ async function bubbleNextToAvatar(viewer, speaker, scope) {
   const bubble = viewer.locator(`.chat-bubble[data-player="${speaker.pid}"]`);
   await expect(bubble).toBeVisible();
   await expect(bubble).not.toHaveClass(/is-floating/);
+  // 등장 애니메이션(0.25초 동안 커지며 튀어나옴)이 끝나야 크기·위치가 최종값이 된다.
+  await bubble.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   await viewer.waitForTimeout(100); // 다음 프레임에 위치가 정해진다
   const b = await bubble.boundingBox();
   const a = await viewer.locator(`${scope} [data-chat-anchor="${speaker.pid}"]`).first().boundingBox();
