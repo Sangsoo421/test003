@@ -21,16 +21,35 @@ const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 500; // 인터넷에 공개�
 // 인터넷에 배포했을 때의 주소 (예: https://dragonball.onrender.com). 있으면 공유 링크와 QR에 항상 이 주소를 쓴다.
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/+$/, '');
 
+// 연결 끊김 감지: 서버가 PING_INTERVAL_MS마다 확인하고 PING_TIMEOUT_MS 안에 답이 없으면 끊긴 것으로 본다.
+// Socket.IO 기본값(25초+20초)이면 휴대폰 네트워크가 끊긴 뒤 최대 45초가 걸려, 10초 안에 보이도록 줄인다 (F-23).
+const PING_INTERVAL_MS = Number(process.env.DBG_PING_INTERVAL_MS) || 4000;
+const PING_TIMEOUT_MS = Number(process.env.DBG_PING_TIMEOUT_MS) || 4000;
+
+// 가상 어댑터(WSL·Hyper-V·VirtualBox·VMware·Docker·VPN)의 이름. 같은 Wi-Fi의 휴대폰은 이 주소로 들어올 수 없다.
+const VIRTUAL_IFACE_RE = /vethernet|wsl|hyper-?v|virtualbox|vbox|vmware|vmnet|docker|^br-|^veth|^virbr|tailscale|zerotier|^zt|^utun|^tun|^tap|wireguard|^wg|vpn|loopback/i;
+
 // 같은 Wi-Fi의 휴대폰이 접속할 주소. 공유 링크와 QR에는 localhost 대신 이 주소를 쓴다.
+// LAN_IP 환경 변수가 있으면 그 주소를 쓴다. 없으면 가상 어댑터를 빼고, 가정용 공유기 대역(192.168.x)을 먼저 고른다.
 function lanAddress() {
+  if (process.env.LAN_IP) return process.env.LAN_IP.trim();
   const candidates = [];
-  for (const list of Object.values(os.networkInterfaces())) {
+  for (const [name, list] of Object.entries(os.networkInterfaces())) {
     for (const net of list || []) {
-      if (net.family === 'IPv4' && !net.internal) candidates.push(net.address);
+      if (net.family === 'IPv4' && !net.internal) candidates.push({ ip: net.address, virtual: VIRTUAL_IFACE_RE.test(name) });
     }
   }
-  const isPrivate = (ip) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
-  return candidates.find(isPrivate) || candidates[0] || 'localhost';
+  const rank = ({ ip, virtual }) => {
+    let r = virtual ? 10 : 0;
+    if (/^192\.168\./.test(ip)) r += 0;
+    else if (/^10\./.test(ip)) r += 1;
+    else if (/^172\.(1[6-9]|2\d|3[01])\./.test(ip)) r += 2; // WSL·Docker가 자주 쓰는 대역
+    else if (/^169\.254\./.test(ip)) r += 5; // 주소를 못 받은 어댑터
+    else r += 3;
+    return r;
+  };
+  candidates.sort((a, b) => rank(a) - rank(b));
+  return candidates.length ? candidates[0].ip : 'localhost';
 }
 
 const LAN_ORIGIN = `http://${lanAddress()}:${PORT}`;
@@ -75,7 +94,11 @@ app.get('/qr/:code', async (req, res) => {
 
 const server = http.createServer(app);
 // 한 번에 받는 메시지 크기를 작게 제한한다 (게임 요청은 모두 수백 바이트 이하).
-const io = new Server(server, { maxHttpBufferSize: 16 * 1024 });
+const io = new Server(server, {
+  maxHttpBufferSize: 16 * 1024,
+  pingInterval: PING_INTERVAL_MS,
+  pingTimeout: PING_TIMEOUT_MS,
+});
 
 function isValidPlayerId(id) {
   return typeof id === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(id);
@@ -150,11 +173,64 @@ function scheduleCleanup(code) {
   cleanupTimers.set(code, timer);
 }
 
+// 호스트가 없는 방(방을 만든 사람이 입장하지 않고 떠남)에 먼저 들어온 참가자를 호스트로 세운다 (F-29).
+// 만든 사람이 아직 입장 화면에 있으면 기다린다.
+function ensureHost(room) {
+  if (rooms.findPlayer(room, room.hostId) || creatorIsAround(room)) return false;
+  return Boolean(rooms.transferHost(room, null));
+}
+
+const creatorTimers = new Map(); // code → timer
+
+// 만든 사람이 입장 화면을 닫았을 때: 새로고침일 수 있으니 유예 시간 뒤에 호스트를 정한다.
+// 직접 떠났으면(뒤로 가기·홈으로) 바로 정한다.
+function creatorGone(code, { immediate = false } = {}) {
+  clearTimeout(creatorTimers.get(code));
+  creatorTimers.delete(code);
+  const run = () => {
+    creatorTimers.delete(code);
+    const room = rooms.getRoom(code);
+    if (room && ensureHost(room)) broadcast(room);
+  };
+  if (immediate) return run();
+  const timer = setTimeout(run, LEAVE_GRACE_MS);
+  timer.unref();
+  creatorTimers.set(code, timer);
+}
+
+// 소켓이 보고 있던 방에서 떼어낸다. 끊겼을 때, 뒤로 가기 등으로 방을 떠났을 때, 다른 방에 들어갈 때 쓴다.
+// 참가자였으면 연결 끊김으로 표시하고 유예 시간 뒤 나간 것으로 처리한다 (F-29).
+function detach(socket, { immediate = false } = {}) {
+  const secret = socket.data.secret;
+  const watchCode = socket.data.watchCode;
+  if (watchCode) {
+    socket.leave(`watch:${watchCode}`);
+    socket.data.watchCode = null;
+    scheduleCleanup(watchCode);
+    const watched = rooms.getRoom(watchCode);
+    if (watched && watched.creatorSecret === secret && !rooms.findPlayer(watched, watched.hostId)) creatorGone(watchCode, { immediate });
+  }
+  const room = rooms.getRoom(socket.data.roomCode);
+  socket.data.roomCode = null;
+  if (!room) return;
+  socket.leave(room.code);
+  scheduleCleanup(room.code);
+  const player = rooms.findPlayerBySecret(room, secret);
+  // 같은 플레이어가 다른 탭으로 아직 접속해 있으면 연결 상태를 유지한다.
+  const stillHere = socketsInRoom(room.code).some((s) => s.id !== socket.id && s.data.secret === secret);
+  if (player && !stillHere) {
+    player.connected = false;
+    startLeaveTimer(room, player.id);
+    broadcast(room);
+  }
+}
+
 // ---------- 소켓 ----------
 // socket.data.secret은 브라우저가 보낸 비밀 값, 방 안의 플레이어는 공개 ID(player.id)로 다룬다.
 // 같은 비밀 값으로 새 탭이 들어오면 새 탭이 자리를 가져가고, 이전 탭에는 안내를 보낸다.
 function attach(socket, room) {
   const secret = socket.data.secret;
+  if (socket.data.roomCode && socket.data.roomCode !== room.code) detach(socket);
   for (const s of socketsInRoom(room.code)) {
     if (s.id !== socket.id && s.data.secret === secret) {
       s.data.roomCode = null;
@@ -165,6 +241,7 @@ function attach(socket, room) {
   if (socket.data.watchCode) socket.leave(`watch:${socket.data.watchCode}`);
   socket.data.watchCode = null;
   socket.data.roomCode = room.code;
+  if (secret === room.creatorSecret) clearTimeout(creatorTimers.get(room.code));
   socket.join(room.code);
 
   const player = rooms.findPlayerBySecret(room, secret);
@@ -174,7 +251,9 @@ function attach(socket, room) {
 }
 
 function watch(socket, room) {
+  if (socket.data.roomCode || (socket.data.watchCode && socket.data.watchCode !== room.code)) detach(socket);
   if (socket.data.watchCode) socket.leave(`watch:${socket.data.watchCode}`);
+  if (socket.data.secret === room.creatorSecret) clearTimeout(creatorTimers.get(room.code));
   socket.data.watchCode = room.code;
   socket.join(`watch:${room.code}`);
 }
@@ -316,21 +395,13 @@ io.on('connection', (socket) => {
   hostAction('round:next', (room) => game.nextRound(room, { revealMs: REVEAL_MS }));
   hostAction('game:lobby', (room) => game.toLobby(room));
 
-  socket.on('disconnect', () => {
-    const watchCode = socket.data.watchCode;
-    if (watchCode) scheduleCleanup(watchCode);
-    const room = myRoom();
-    if (!room) return;
-    scheduleCleanup(room.code);
-    const player = me(room);
-    // 같은 플레이어가 다른 탭으로 아직 접속해 있으면 연결 상태를 유지한다.
-    const stillHere = socketsInRoom(room.code).some((s) => s.id !== socket.id && s.data.secret === secret);
-    if (player && !stillHere) {
-      player.connected = false;
-      startLeaveTimer(room, player.id);
-      broadcast(room);
-    }
+  // 뒤로 가기·홈으로 등으로 방 화면을 떠났다. 소켓은 그대로 두고 방에서만 떼어낸다.
+  socket.on('room:leave', (ack) => {
+    detach(socket, { immediate: true });
+    reply(ack, { ok: true });
   });
+
+  socket.on('disconnect', () => detach(socket));
 });
 
 server.listen(PORT, () => {

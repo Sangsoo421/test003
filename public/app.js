@@ -223,6 +223,8 @@ document.addEventListener('visibilitychange', () => Sound.setVisible(!document.h
 
 // ---------- 시작 화면 (S-01) ----------
 function goStart(errorMessage) {
+  // 뒤로 가기 등으로 방 화면을 떠나면 서버에 알린다. 소켓은 유지되므로 알리지 않으면 계속 접속 중으로 남는다 (F-29).
+  if (state.code && socket.connected) socket.emit('room:leave');
   state.code = null;
   state.room = null;
   stopReveal();

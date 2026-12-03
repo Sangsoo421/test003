@@ -31,9 +31,16 @@ function avatarIds() {
   return Array.from({ length: AVATAR_COUNT }, (_, i) => `char-${String(i + 1).padStart(2, '0')}`);
 }
 
-// 앞뒤 공백을 지우고, 글자 수는 이모지도 1자로 센다.
+// 보이지 않는 글자: 제어 문자, 서식 문자(너비 없는 공백·방향 제어 등, 이모지를 잇는 ZWJ는 남김),
+// 그리고 서식 문자는 아니지만 빈칸으로 보이는 한글 채움 문자·점자 빈칸.
+const INVISIBLE_RE = /[\p{Cc}\p{Zl}\p{Zp}]|(?!‍)\p{Cf}|[ᅟᅠㅤﾠ⠀]/gu;
+
+// 보이지 않는 글자를 지우고 공백을 하나로 모은 뒤 앞뒤 공백을 지운다. 글자 수는 이모지도 1자로 센다.
+// 보이는 글자 없이 ZWJ만 남으면 빈 값으로 본다.
 function normalizeNickname(nickname) {
-  return typeof nickname === 'string' ? nickname.normalize('NFC').trim() : '';
+  if (typeof nickname !== 'string' || nickname.length > 200) return '';
+  const name = nickname.normalize('NFC').replace(INVISIBLE_RE, '').replace(/\s+/g, ' ').trim();
+  return name.replace(/‍/g, '').trim() ? name : '';
 }
 
 function nicknameKey(nickname) {
@@ -188,6 +195,7 @@ module.exports = {
   NICKNAME_MAX,
   MAX_PLAYERS,
   avatarIds,
+  normalizeNickname,
   createRoom,
   getRoom,
   count,

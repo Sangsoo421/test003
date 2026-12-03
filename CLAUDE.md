@@ -11,7 +11,7 @@ A real-time multiplayer mobile web version of the "드래곤볼(아·막·파)" 
 - Current state:
   - **Stages 1–3 are done.**
   - **Stage 4 (Playwright review) is in progress.** The E2E suite is in `tests/e2e/`, and the report (`review-report.md`) has not been written yet.
-  - Two serious bugs found in the review are already fixed: the leak of other players' choices, and skill-name validation (see "Player identity" and `judge.js` below). The rest are listed under "Known open issues".
+  - Every bug found in the review is fixed: the leak of other players' choices, skill-name validation (see "Player identity" and `judge.js` below), and the ones listed under "Fixed after the stage 4 review".
   - **Added after stage 4 (PRD v0.2, branch `v2`):** the '원' (원기옥) ultimate skill with its own reveal effect, and chat shown as speech bubbles next to each sender's character (F-34 to F-37).
 
 **This is not the quiz game.** The parent folder's `CLAUDE.md` is about the quiz game, which is built differently: no server, runs from `file://`, a `QUESTIONS` data file, and quiz-content guidelines. None of that applies here, and neither do the quiz `/quiz-*` commands.
@@ -35,6 +35,8 @@ The page can't be opened from `file://`; it needs the server. Timing env vars, f
 - `DBG_REVEAL_MS`: reveal animation length (default 4500, must stay under 5 s, F-19).
 - `DBG_LEAVE_GRACE_MS`: how long a disconnected player has before counting as left (default 30 s).
 - `DBG_ROOM_TTL_MS`: how long an empty room lasts before deletion (default 30 min).
+- `DBG_PING_INTERVAL_MS` / `DBG_PING_TIMEOUT_MS`: Socket.IO heartbeat (default 4 s each), which sets how fast a lost phone shows as disconnected.
+- `LAN_IP`: force the LAN address used for share links and the QR code when running on a PC.
 
 ## Architecture
 
@@ -60,7 +62,7 @@ How the pieces fit:
   - `transferHost()` passes the host only to a `playing` player. The client draws a 🎙️ placeholder for a null avatar in `createAvatar()`.
 - **Screen per room status:** the server owns the room `status`, and the client maps it to a screen (`STATUS_SCREEN` in `public/app.js`): lobby → S-04, choosing → S-05, revealing → S-06, finished → S-07. S-01, S-02 and S-03, plus the "opened in another tab" notice, are local to the client. Every change goes out as `room:state` through `broadcast()`, which calls `publicState()` once per viewer.
 - **Socket events use ack callbacks** and reply `{ ok, error }`. Host-only events go through `hostAction()`.
-  - `room:enter`: a member is reattached (F-06). A non-member joins the `watch:<code>` socket room, where `room:avatars` keeps the join screen's taken-avatar list live.
+  - `room:enter`: a member is reattached (F-06). `room:leave` (sent by `goStart()`) detaches the socket from its room without disconnecting. A non-member joins the `watch:<code>` socket room, where `room:avatars` keeps the join screen's taken-avatar list live.
   - `round:submit` and `round:cancel` carry `round`, so late requests for an earlier round are rejected.
   - **Chat (F-34~F-37):** `chat:send { text }` works only for a socket attached to the room (players, spectators, host-only hosts; not people still on the join screen). The server sends `chat:message { code, message }` to the Socket.IO room; there is no history.
     - There is no chat window. The 💬 top-bar button opens a one-line input bar (`#chat-bar`); while it's open, `body.chat-open` lifts `.sticky-actions` above it.
@@ -126,14 +128,15 @@ How the pieces fit:
   - music starts only after the user's first tap, because of autoplay restrictions;
   - at 420px or narrower, the top-bar buttons (music, chat, rules) show only their icons, and the label stays for screen readers. With the 💬 button added, the labels wrap at 360px otherwise.
 
-## Known open issues (found in the stage 4 review, not fixed yet)
+## Fixed after the stage 4 review
 
-Each one has a failing E2E test, and the name of each test says what correct behavior is:
-- **The creator leaves before joining:** if the room's creator closes the join screen after another player has joined, the room is left with no host, so no one can start (`lobby.spec.js` › 방을 만든 사람이 입장 전에 나가면…).
-- **Leaving with the browser's back button:** the socket stays attached to the old room, so the player keeps showing as connected, and host transfer never happens (`lobby.spec.js` › 브라우저 뒤로 가기…).
-- **Invisible nicknames:** a nickname made only of zero-width characters (`​`) is accepted. `trim()` doesn't remove those characters (`rooms.js` `normalizeNickname`).
-- **Slow disconnect detection:** a phone that loses its network shows as "연결 끊김" only after about 45 seconds, because of Socket.IO's default `pingInterval` + `pingTimeout` (`new Server(server)` in `index.js`).
-- **Choice of LAN address:** `lanAddress()` picks the first private IPv4 address. On a PC with WSL, Hyper-V or VPN adapters, that can be the wrong network. (Doesn't matter when deployed or when `PUBLIC_URL` is set.)
+Each of these had a failing E2E test that now passes; keep the behavior:
+- **The creator leaves before joining:** when the creator's join-screen socket goes away and the room still has no host, `creatorGone()` in `index.js` calls `ensureHost()`, which gives the host to the earliest-joined connected playing player. On a disconnect it waits `LEAVE_GRACE_MS` (the creator may only be reloading); on an explicit `room:leave` it runs at once.
+- **Leaving with the browser's back button:** `goStart()` in `app.js` sends `room:leave` when it leaves a room screen. The server's `detach()` (shared with `disconnect`, and called when a socket moves to another room) marks the player disconnected and starts the leave grace timer. Going forward again re-enters through `room:enter` and gets the seat back.
+- **Invisible nicknames:** `normalizeNickname()` in `rooms.js` strips control and format characters (keeping the emoji ZWJ), Hangul fillers and the braille blank, collapses whitespace, and rejects a name with nothing visible left. Duplicate checks use the cleaned name.
+- **Slow disconnect detection:** `new Server()` uses `pingInterval` 4 s and `pingTimeout` 4 s (`DBG_PING_INTERVAL_MS` / `DBG_PING_TIMEOUT_MS` override), so a dead phone shows as "연결 끊김" within about 8 s.
+- **Choice of LAN address:** `lanAddress()` skips virtual adapters (WSL, Hyper-V, VirtualBox, VMware, Docker, VPN) and prefers 192.168.x, then 10.x, then 172.16–31.x. The `LAN_IP` env var overrides it.
+- **Favicon:** `index.html` has an inline SVG icon, so browsers don't request `/favicon.ico` (a 404 that newer Chromium logs as a console error, which fails the E2E fixture).
 
 ## Testing
 
