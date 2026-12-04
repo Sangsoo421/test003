@@ -572,7 +572,7 @@ function renderRoundTimer() {
   const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   const box = $('round-timer');
   const over = leftMs <= 0;
-  // 남은 시간이 전체의 1/4 이하(최대 10초)면 재촉 표시. 20초 라운드면 5초부터.
+  // 남은 시간이 전체의 1/4 이하(최대 10초)면 재촉 표시. 45초 라운드면 10초부터.
   const urgent = !over && left <= Math.min(10, total / 4000);
   // 색만으로 구분하지 않게 글자와 아이콘도 바꾼다.
   const text = over ? '⌛ 시간 초과 · 아직 고를 수 있어요' : urgent ? `⏰ ${clock} 서둘러요!` : `⏱️ ${clock}`;
