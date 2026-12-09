@@ -59,12 +59,25 @@
       <p class="muted">방 코드 <strong id="join-code" class="code-chip"></strong></p>
       <p id="join-notice" class="notice" hidden></p>
       <form id="form-join" class="stack" novalidate>
-        <label for="input-nickname">닉네임 (1~10자)</label>
-        <input id="input-nickname" class="input" type="text" autocomplete="nickname" maxlength="10" placeholder="예: 번개주먹">
-        <label id="host-only-option" class="check-option" hidden>
-          <input id="input-host-only" type="checkbox">
-          <span><strong>진행만 하기</strong><span class="hint">게임에는 참가하지 않고 시작·결과 확인·다음 라운드만 진행해요.</span></span>
-        </label>
+        <fieldset id="role-fieldset" class="role-fieldset">
+          <legend>입장 방법</legend>
+          <label id="role-player-option" class="check-option">
+            <input id="role-player" type="radio" name="join-role" value="player" checked>
+            <span><strong>🎮 게임 참가</strong><span class="hint">휴대폰으로 직접 대결해요. (최대 8명, 사업부마다 1명)</span></span>
+          </label>
+          <label id="host-only-option" class="check-option" hidden>
+            <input id="input-host-only" type="radio" name="join-role" value="host">
+            <span><strong>🎙️ 진행만 하기 (방장)</strong><span class="hint">게임에는 참가하지 않고 시작·결과 확인·다음 라운드만 진행해요.</span></span>
+          </label>
+          <label id="role-spectator-option" class="check-option">
+            <input id="role-spectator" type="radio" name="join-role" value="spectator">
+            <span><strong>👀 관전만 하기</strong><span class="hint">대결을 지켜보며 응원해요. (최대 50명)</span></span>
+          </label>
+        </fieldset>
+        <fieldset id="division-fieldset" class="division-fieldset">
+          <legend>사업부 선택 <span class="hint">고른 사업부가 이름이 돼요</span></legend>
+          <div id="division-grid" class="division-grid"></div>
+        </fieldset>
         <fieldset id="avatar-fieldset" class="avatar-fieldset">
           <legend>캐릭터 선택</legend>
           <div class="legend-row">
@@ -208,6 +221,7 @@
       <h2 id="lobby-title" tabindex="-1">대기실</h2>
       <p class="muted">방 코드 <strong id="lobby-code" class="code-chip"></strong> · <span id="lobby-count"></span></p>
       <ul id="lobby-players" class="lobby-players"></ul>
+      <p id="lobby-spectators" class="lobby-spectators" hidden></p>
       <div class="host-only stack" hidden>
         <div class="card stack share-card">
           <label for="share-link">친구 초대 링크</label>
@@ -242,6 +256,7 @@
       <p id="out-notice" class="notice notice-out" hidden><strong>아웃되었습니다.</strong> 남은 사람들의 대결을 관전해요.</p>
       <p id="spectator-notice" class="notice" hidden><strong>관전 중</strong> 게임이 진행 중이라 다음 게임부터 참가해요.</p>
       <p id="host-only-notice" class="notice" hidden><strong>🎙️ 진행 중</strong> 모두 선택하면 결과 확인을 눌러 주세요.</p>
+      <p id="watch-notice" class="notice" hidden><strong>👀 관전 중</strong> 대결을 지켜보며 응원해 주세요.</p>
 
       <div id="choice-area" class="stack" hidden>
         <fieldset>

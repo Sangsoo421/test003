@@ -45,12 +45,20 @@ function parseQuickChat(text) {
 
 // 보낼 수 있으면 { message }, 아니면 { error }.
 // player.chatTimes는 서버만 보관한다 (publicState는 허용 목록 필드만 내보낸다).
+const SPECTATOR_ROOM_MAX = 6; // 관전자 전체가 RATE_WINDOW_MS 안에 보낼 수 있는 메시지 수
+
 function addMessage(room, player, rawText, now = Date.now()) {
   if (!player || player.left) return { error: '방에 참가해 있지 않습니다.' };
   const text = parseQuickChat(rawText);
   if (!text) return { error: '정해진 빠른 말만 보낼 수 있어요.' };
   const recent = (player.chatTimes || []).filter((t) => now - t < RATE_WINDOW_MS);
   if (recent.length >= RATE_MAX) return { error: '메시지를 너무 빨리 보내고 있어요. 잠시 뒤에 보내 주세요.' };
+  // 관전자는 최대 50명이라, 관전석 전체가 3초에 보낼 수 있는 수도 제한한다 (말풍선이 화면을 덮지 않게).
+  if (player.spectator) {
+    const crowd = (room.spectatorChatTimes || []).filter((t) => now - t < RATE_WINDOW_MS);
+    if (crowd.length >= SPECTATOR_ROOM_MAX) return { error: '관전석 채팅이 많아요. 잠시 뒤에 보내 주세요.' };
+    room.spectatorChatTimes = [...crowd, now];
+  }
   player.chatTimes = [...recent, now];
 
   room.chatSeq = (room.chatSeq || 0) + 1;
@@ -63,4 +71,4 @@ function addMessage(room, player, rawText, now = Date.now()) {
   return { message };
 }
 
-module.exports = { QUICK_CHATS, SPECTATOR_CHATS, REACTIONS, RATE_MAX, RATE_WINDOW_MS, parseQuickChat, addMessage };
+module.exports = { QUICK_CHATS, SPECTATOR_CHATS, REACTIONS, RATE_MAX, RATE_WINDOW_MS, SPECTATOR_ROOM_MAX, parseQuickChat, addMessage };

@@ -3,7 +3,7 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const AxeBuilder = require('@axe-core/playwright').default;
-const { test, expect, REAL } = require('./helpers');
+const { test, expect, REAL, NAMES } = require('./helpers');
 
 const SHOT_DIR = path.join(__dirname, '..', '..', 'screenshots');
 fs.mkdirSync(SHOT_DIR, { recursive: true });
@@ -60,8 +60,7 @@ test.describe('화면별 스크린샷·반응형·접근성', () => {
     await audit(host, 'S01-start', issues);
     await host.click('#btn-create');
     await host.waitScreen('screen-join');
-    await host.fill('#input-nickname', '번개주먹');
-    await host.click('#avatar-grid .avatar-option >> nth=0');
+    await host.pickJoin(NAMES[0], 0);
     await audit(host, 'S02-join', issues);
     await host.click('#btn-join');
     await host.waitScreen('screen-rules');
@@ -71,7 +70,7 @@ test.describe('화면별 스크린샷·반응형·접근성', () => {
     const others = [];
     for (let i = 1; i < 8; i++) {
       const p = await game.player(`p${i}`);
-      await p.join(code, ['노을빛', '가람', '하늬바람', '도담도담', '초롱이', '은빛날개', '열글자닉네임입니다'][i - 1], i * 2);
+      await p.join(code, NAMES[i], i * 2);
       others.push(p);
     }
     await expect(host.locator('#lobby-players li')).toHaveCount(8);

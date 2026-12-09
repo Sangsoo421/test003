@@ -2258,3 +2258,89 @@ body.chat-open .sticky-actions {
     display: none;
   }
 }
+
+/* ---------- 입장 방법·사업부 선택 (S-02) ---------- */
+.role-fieldset,
+.division-fieldset {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.role-fieldset > legend,
+.division-fieldset > legend {
+  margin-bottom: var(--sp-2);
+  font-weight: 700;
+}
+
+.division-fieldset > legend .hint {
+  margin-left: var(--sp-1);
+  font-weight: 400;
+}
+
+/* 라디오는 동그라미 (체크 상자 모양과 구분) */
+.check-option input[type="radio"]::before {
+  border-radius: 50%;
+}
+
+.check-option:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.division-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+@media (min-width: 600px) {
+  .division-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.division-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: var(--sp-1) var(--sp-2);
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.division-option[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--surface-3);
+  box-shadow: 0 0 0 3px rgb(255 157 46 / 35%);
+}
+
+.division-option[aria-pressed="true"]::before {
+  content: "✔ ";
+  color: var(--primary);
+}
+
+.division-option:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.division-option .taken {
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+/* 대기실 관전석 요약 */
+.lobby-spectators {
+  margin: var(--sp-2) 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}

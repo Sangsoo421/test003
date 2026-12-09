@@ -9,6 +9,21 @@ const CODE_LENGTH = 6;
 const NICKNAME_MAX = 10;
 const AVATAR_COUNT = 20;
 const MAX_PLAYERS = 8;
+const MAX_SPECTATORS = 50; // 순수 관전자 (참가자 8명·방장과 별도)
+
+// 이름 대신 고르는 사업부. 참가자는 사업부 하나에 한 명, 관전자는 같은 사업부를 여럿이 고를 수 있다.
+// public/app.js에도 같은 목록이 있다 (단위 테스트가 같은지 확인).
+const DIVISIONS = Object.freeze([
+  '선강사업부',
+  '압연사업부',
+  '정비기술센터',
+  '품질사업부',
+  '인천공장',
+  '포항공장',
+  '노무지원총괄',
+  '본부직속(실)',
+]);
+const ROLES = Object.freeze(['player', 'spectator', 'host']);
 
 const rooms = new Map();
 
@@ -112,12 +127,58 @@ function isFull(room) {
   return playingPlayers(room).length >= MAX_PLAYERS;
 }
 
+function spectators(room) {
+  return room.players.filter((p) => p.spectator);
+}
+
+function spectatorsFull(room) {
+  return spectators(room).length >= MAX_SPECTATORS;
+}
+
+// 참가자가 이미 고른 사업부 (관전자·방장 것은 세지 않는다)
+function takenDivisions(room) {
+  return playingPlayers(room).map((p) => p.division).filter(Boolean);
+}
+
+function parseDivision(value) {
+  if (typeof value !== 'string' || value.length > 40) return null;
+  const name = value.normalize('NFC').trim();
+  return DIVISIONS.includes(name) ? name : null;
+}
+
+// 입장: 닉네임 대신 사업부를 고른다. 이름은 서버가 정한다.
+// - player: 사업부 이름 그대로 (사업부마다 한 명)
+// - host: 진행만 하는 방장 "○○ 방장"
+// - spectator: 순수 관전자 "○○ 관전1", "○○ 관전2" … (최대 MAX_SPECTATORS명)
+function joinRoom(room, { secret, division, avatarId, role = 'player', id }) {
+  const name = parseDivision(division);
+  if (!name) return { error: '사업부를 골라 주세요.' };
+  if (!ROLES.includes(role)) return { error: '입장 방법을 골라 주세요.' };
+  const extra = id ? { id } : {};
+  if (role === 'player') {
+    if (isFull(room)) return { error: `참가자가 가득 찼습니다. (최대 ${MAX_PLAYERS}명) 관전으로 입장할 수 있어요.` };
+    if (takenDivisions(room).includes(name)) {
+      return { error: '이미 다른 참가자가 고른 사업부입니다. 관전으로 입장하거나 다른 사업부를 골라 주세요.' };
+    }
+    return addPlayer(room, { secret, nickname: name, avatarId, playing: true, division: name, ...extra });
+  }
+  if (role === 'host') {
+    return addPlayer(room, { secret, nickname: `${name} 방장`, playing: false, division: name, ...extra });
+  }
+  if (spectatorsFull(room)) return { error: `관전석이 가득 찼습니다. (최대 ${MAX_SPECTATORS}명)` };
+  const used = new Set(room.players.map((p) => nicknameKey(p.nickname)));
+  let n = 1;
+  while (used.has(nicknameKey(`${name} 관전${n}`))) n += 1;
+  return addPlayer(room, { secret, nickname: `${name} 관전${n}`, playing: false, spectator: true, division: name, ...extra });
+}
+
 // F-03(닉네임), F-04(캐릭터), 최대 인원, F-05(게임 중 입장은 관전 대기)
 // playing이 false면 게임에는 참가하지 않고 진행만 하는 호스트다. 캐릭터를 고르지 않고 인원에도 세지 않는다.
-function addPlayer(room, { secret, nickname, avatarId, playing = true, id = newPublicId() }) {
+function addPlayer(room, { secret, nickname, avatarId, playing = true, spectator = false, division = null, id = newPublicId() }) {
   const name = normalizeNickname(nickname);
   const length = [...name].length;
-  if (length < 1 || length > NICKNAME_MAX) {
+  // 관전자 이름("본부직속(실) 관전12")은 서버가 만들어 10자를 넘을 수 있다.
+  if (length < 1 || length > (spectator || !playing ? NICKNAME_MAX + 10 : NICKNAME_MAX)) {
     return { error: `닉네임은 1~${NICKNAME_MAX}자로 입력해 주세요.` };
   }
   if (playing && isFull(room)) {
@@ -137,7 +198,9 @@ function addPlayer(room, { secret, nickname, avatarId, playing = true, id = newP
     secret, // 비밀 값. publicState는 이 필드를 내보내지 않는다.
     nickname: name,
     avatarId: playing ? avatarId : null,
-    playing: Boolean(playing), // false: 진행만 하는 호스트 (게임에 참가하지 않음)
+    playing: Boolean(playing), // false: 진행만 하는 호스트 또는 순수 관전자 (게임에 참가하지 않음)
+    spectator: Boolean(spectator) && !playing, // 순수 관전자 (호스트가 될 수 없고 인원에 세지 않음)
+    division, // 고른 사업부
     ki: 0,
     alive: true,
     connected: true,
@@ -180,6 +243,8 @@ function publicState(room, viewerId, extra = {}) {
       nickname: p.nickname,
       avatarId: p.avatarId,
       playing: p.playing,
+      spectator: p.spectator,
+      division: p.division,
       ki: p.ki,
       alive: p.alive,
       connected: p.connected,
@@ -200,7 +265,14 @@ module.exports = {
   CODE_LENGTH,
   NICKNAME_MAX,
   MAX_PLAYERS,
+  MAX_SPECTATORS,
+  DIVISIONS,
   avatarIds,
+  joinRoom,
+  parseDivision,
+  takenDivisions,
+  spectators,
+  spectatorsFull,
   normalizeNickname,
   createRoom,
   getRoom,

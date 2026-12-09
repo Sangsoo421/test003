@@ -77,47 +77,66 @@ test.describe('F-01 ~ F-02 방 만들기와 공유', () => {
 });
 
 test.describe('F-03 ~ F-04 닉네임과 캐릭터', () => {
-  test('@smoke F-03 닉네임 검증: 빈 값·공백·11자 거부, 1자·10자 통과, 중복 거부', async ({ game }) => {
+  test('@smoke F-03 사업부 선택: 안 고르면 안내, 참가자는 사업부마다 한 명, 목록에 없는 사업부는 서버가 거부', async ({ game }) => {
     const host = await game.player('호스트');
-    const code = await host.createRoom('Goku', 0);
+    const code = await host.createRoom(NAMES[0], 0);
     const p = await game.player('손님');
     await p.goto(`${game.base}/room/${code}`);
     await p.waitScreen('screen-join');
+    await expect(p.locator('#division-grid .division-option')).toHaveCount(8);
+    // 닉네임 입력칸은 없다
+    await expect(p.locator('#input-nickname')).toHaveCount(0);
     await p.click('#avatar-grid .avatar-option >> nth=3');
-
-    for (const bad of ['', '   ']) {
-      await p.fill('#input-nickname', bad);
-      await p.click('#btn-join');
-      await expect(p.locator('#join-error')).toContainText('1~10자');
-    }
-    // 입력창 maxlength=10이라 11자는 화면에서 입력되지 않는다 → 서버에 직접 보내 확인
-    expect(await p.inputValue('#input-nickname').then(() => p.locator('#input-nickname').getAttribute('maxlength'))).toBe('10');
-    const r11 = await p.emitAck('room:join', { code, nickname: '가나다라마바사아자차카', avatarId: 'char-05' });
-    expect(r11.ok).toBe(false);
-    const dup = await p.emitAck('room:join', { code, nickname: ' goku ', avatarId: 'char-05' });
-    expect(dup.ok, '대소문자만 다른 중복 닉네임도 거부').toBe(false);
-    expect(dup.error).toContain('닉네임');
-
-    await p.fill('#input-nickname', '가나다라마바사아자차');
     await p.click('#btn-join');
-    await p.locator('#app > .screen:not([hidden]):not(#screen-join)').waitFor();
-    await p.closeRulesIfShown();
-    await p.waitScreen('screen-lobby');
-    await expect(host.locator('#lobby-players')).toContainText('가나다라마바사아자차');
+    await expect(p.locator('#join-error')).toContainText('사업부를 골라');
+    // 이미 참가한 사업부는 게임 참가로는 고를 수 없고, 관전으로는 고를 수 있다
+    const taken = p.locator(`#division-grid [data-division="${NAMES[0]}"]`);
+    await expect(taken).toBeDisabled();
+    await expect(taken).toContainText('참가 중');
+    await p.check('#role-spectator');
+    await expect(taken).toBeEnabled();
+    await p.check('#role-player');
+    for (const bad of ['영업부', '<b>x</b>', '', 7]) {
+      const res = await p.emitAck('room:join', { code, division: bad, avatarId: 'char-05', role: 'player' });
+      expect(res.ok, String(bad)).toBe(false);
+      expect(res.error).toContain('사업부');
+    }
+    const dup = await p.emitAck('room:join', { code, division: NAMES[0], avatarId: 'char-05', role: 'player' });
+    expect(dup.ok).toBe(false);
+    expect(dup.error).toContain('이미 다른 참가자가 고른 사업부');
 
-    const one = await game.player('한글자');
-    await one.join(code, '가', 6);
-    await expect(host.locator('#lobby-players li')).toHaveCount(3);
+    await p.joinForm(NAMES[6], 3);
+    await p.waitScreen('screen-lobby');
+    await expect(host.locator('#lobby-players')).toContainText(NAMES[6]);
+    await expect(host.locator('#lobby-players li')).toHaveCount(2);
   });
 
-  test('F-03 보이지 않는 글자(제로폭 공백)만으로 된 닉네임은 빈 값으로 거부되어야 함', async ({ game }) => {
-    const host = await game.player('호스트');
-    const code = await host.createRoom('호스트', 0);
-    const p = await game.player('손님');
-    await p.goto(`${game.base}/room/${code}`);
-    await p.waitScreen('screen-join');
-    const res = await p.emitAck('room:join', { code, nickname: '​​', avatarId: 'char-04' });
-    expect(res.ok, `제로폭 공백 닉네임이 받아들여짐: ${JSON.stringify(res)}`).toBe(false);
+  test('관전만 하기: 사업부만 고르면 "○○ 관전N"으로 입장, 목록 대신 관전 수, 게임에 참가하지 않고 관전용 문구', async ({ game }) => {
+    const { code, host, players } = await game.lobby(2);
+    const w1 = await game.player('관전1');
+    await w1.watch(code, NAMES[0]);
+    const w2 = await game.player('관전2');
+    await w2.watch(code, NAMES[0]);
+    expect([w1.nickname, w2.nickname]).toEqual([`${NAMES[0]} 관전1`, `${NAMES[0]} 관전2`]);
+    await expect(host.locator('#lobby-players li')).toHaveCount(2);
+    await expect(host.locator('#lobby-spectators')).toHaveText('👀 관전 2명 / 최대 50명');
+    await expect(host.locator('#lobby-count')).toHaveText('참가자 2명 / 최대 8명');
+    await game.start(players);
+    await w1.waitScreen('screen-round');
+    await expect(w1.locator('#watch-notice')).toBeVisible();
+    await expect(w1.locator('#choice-area')).toBeHidden();
+    await expect(w1.locator('#status-list .status-item')).toHaveCount(2);
+    await expect(w1.locator('#chat-quick')).toContainText('👀 구경할게요');
+    await host.click('.skill-btn[data-skill="파"]');
+    await expect(host.locator('.target-btn')).toHaveCount(1); // 관전자는 대상에 없다
+    // 방을 만든 사람은 관전으로 입장할 수 없다 (진행만 하기를 쓴다)
+    const creator = await game.player('만든이2');
+    await creator.goto(`${game.base}/`);
+    await creator.click('#btn-create');
+    await creator.waitScreen('screen-join');
+    const code2 = creator.url().split('/').pop();
+    const res = await creator.emitAck('room:join', { code: code2, division: NAMES[1], role: 'spectator' });
+    expect(res.ok).toBe(false);
   });
 
   test('F-04 이미 고른 캐릭터는 선택 불가, 랜덤은 남은 캐릭터만, 입장 화면에 실시간 반영', async ({ game }) => {
@@ -152,25 +171,28 @@ test.describe('F-03 ~ F-04 닉네임과 캐릭터', () => {
       await p.waitScreen('screen-join');
     }
     const [ra, rb] = await Promise.all([
-      a.emitAck('room:join', { code, nickname: '에이', avatarId: 'char-07' }),
-      b.emitAck('room:join', { code, nickname: '비이', avatarId: 'char-07' }),
+      a.emitAck('room:join', { code, division: NAMES[1], avatarId: 'char-07' }),
+      b.emitAck('room:join', { code, division: NAMES[2], avatarId: 'char-07' }),
     ]);
     expect([ra.ok, rb.ok].sort()).toEqual([false, true]);
     const loser = ra.ok ? rb : ra;
     expect(loser.error).toContain('먼저 고른 캐릭터');
   });
 
-  test('최대 8명: 9번째는 입장 화면에서 안내, 서버도 거부', async ({ game }) => {
+  test('최대 8명: 9번째는 게임 참가를 막고 관전으로 안내, 서버도 참가는 거부', async ({ game }) => {
     const { code, host } = await game.lobby(8);
     await expect(host.locator('#lobby-count')).toHaveText('참가자 8명 / 최대 8명');
     const ninth = await game.player('아홉째');
     await ninth.goto(`${game.base}/room/${code}`);
     await ninth.waitScreen('screen-join');
-    await expect(ninth.locator('#join-notice')).toContainText('가득');
-    await expect(ninth.locator('#btn-join')).toBeDisabled();
-    const res = await ninth.emitAck('room:join', { code, nickname: '아홉', avatarId: 'char-20' });
+    await expect(ninth.locator('#join-notice')).toContainText('8명이 모두 찼어요');
+    await expect(ninth.locator('#role-player')).toBeDisabled();
+    await expect(ninth.locator('#role-spectator')).toBeChecked();
+    const res = await ninth.emitAck('room:join', { code, division: NAMES[0], avatarId: 'char-20', role: 'player' });
     expect(res.ok).toBe(false);
     expect(res.error).toContain('가득');
+    await ninth.joinForm(NAMES[2], null, { role: 'spectator' });
+    await expect(host.locator('#lobby-spectators')).toHaveText('👀 관전 1명 / 최대 50명');
   });
 });
 
@@ -207,8 +229,7 @@ test.describe('F-05 ~ F-10 대기실과 룰 안내', () => {
     await host.goto(`${game.base}/`);
     await host.click('#btn-create');
     await host.waitScreen('screen-join');
-    await host.fill('#input-nickname', '호스트');
-    await host.click('#avatar-grid .avatar-option >> nth=0');
+    await host.pickJoin(NAMES[0], 0);
     await host.click('#btn-join');
     await host.waitScreen('screen-rules');
     await host.click('#btn-rules-close');
@@ -219,8 +240,7 @@ test.describe('F-05 ~ F-10 대기실과 룰 안내', () => {
     await host.goto(`${game.base}/`);
     await host.click('#btn-create');
     await host.waitScreen('screen-join');
-    await host.fill('#input-nickname', '호스트2');
-    await host.click('#avatar-grid .avatar-option >> nth=1');
+    await host.pickJoin(NAMES[1], 1);
     await host.click('#btn-join');
     await host.waitScreen('screen-lobby');
     await host.click('#btn-rules');
@@ -288,7 +308,7 @@ test.describe('F-29 호스트 승계와 나가기', () => {
     await B.click('#btn-force');
     await B.click('#force-confirm');
     await Promise.all([B, C].map((p) => p.waitSummary()));
-    await expect(B.locator('#summary-list')).toContainText('에이: 막 (선택하지 않아 막 처리)');
+    await expect(B.locator('#summary-list')).toContainText('선강사업부: 막 (선택하지 않아 막 처리)');
   });
 
   test('F-29 방을 만든 사람이 입장 전에 나가면, 먼저 들어온 참가자가 호스트가 되어야 함', async ({ game }) => {
@@ -299,9 +319,9 @@ test.describe('F-29 호스트 승계와 나가기', () => {
     await creator.waitScreen('screen-join');
     const code = creator.url().split('/').pop();
     const a = await game.player('A');
-    await a.join(code, '에이', 1);
+    await a.join(code, '선강사업부', 1);
     const b = await game.player('B');
-    await b.join(code, '비이', 2);
+    await b.join(code, '압연사업부', 2);
     await creator.ctx.close();
     await a.waitForTimeout(FAST_TIMING.graceMs + 2000);
     const room = await a.room();

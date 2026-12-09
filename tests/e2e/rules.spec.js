@@ -14,8 +14,8 @@ test.describe('§3.4 판정 예시 (브라우저 플레이)', () => {
     await game.start(players);
     const r = await game.round(A, [[A, '파', B], [B, '아']], players);
     expect(r.eliminated).toEqual([B.pid]);
-    await expect(B.locator('#summary-out')).toHaveText('OUT: 비이');
-    await expect(A.locator('#summary-list')).toContainText('에이: 파 → 비이 — 명중! 아웃');
+    await expect(B.locator('#summary-out')).toHaveText('OUT: 압연사업부');
+    await expect(A.locator('#summary-list')).toContainText('선강사업부: 파 → 압연사업부 — 명중! 아웃');
     // 2명 중 1명이 남았으므로 게임 종료
     expect(r.gameOver).toBe(true);
     expect(r.winnerId).toBe(A.pid);
@@ -42,7 +42,7 @@ test.describe('§3.4 판정 예시 (브라우저 플레이)', () => {
     await game.start(players);
     const r = await game.round(A, [[A, '파', B], [B, '파', C], [C, '막']], players);
     expect(r.eliminated).toEqual([B.pid]);
-    await expect(C.locator('#summary-out')).toHaveText('OUT: 비이');
+    await expect(C.locator('#summary-out')).toHaveText('OUT: 압연사업부');
   });
 
   test('예시 5: A 에→B / B 파→A → B 아웃, A 생존', async ({ game }) => {

@@ -19,7 +19,7 @@ const ROOM_TTL_MS = Number(process.env.DBG_ROOM_TTL_MS) || 30 * 60 * 1000; // �
 const LEAVE_GRACE_MS = Number(process.env.DBG_LEAVE_GRACE_MS) || 30 * 1000; // 끊긴 뒤 "나감"으로 볼 때까지 (F-29)
 // 결과 공개 연출 길이 (F-19). 카운트다운 1.75초 + 공개·공격·명중·OUT 3.45초
 const REVEAL_MS = Number(process.env.DBG_REVEAL_MS) || 5200;
-const ROUND_MS = Number(process.env.DBG_ROUND_MS) || 45 * 1000; // 라운드 제한 시간 (표시·재촉용, 자동 진행 없음)
+const ROUND_MS = Number(process.env.DBG_ROUND_MS) || 60 * 1000; // 라운드 제한 시간 (표시·재촉용, 자동 진행 없음)
 const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 500; // 인터넷에 공개했을 때 방을 무한히 만들지 못하게
 // 인터넷에 배포했을 때의 주소 (예: https://dragonball.onrender.com). 있으면 공유 링크와 QR에 항상 이 주소를 쓴다.
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/+$/, '');
@@ -131,7 +131,9 @@ function broadcast(room) {
     code: room.code,
     status: room.status,
     takenAvatars: rooms.takenAvatars(room),
+    takenDivisions: rooms.takenDivisions(room),
     full: rooms.isFull(room),
+    spectatorsFull: rooms.spectatorsFull(room),
   });
 }
 
@@ -333,27 +335,41 @@ io.on('connection', (socket) => {
       code: room.code,
       status: room.status,
       takenAvatars: rooms.takenAvatars(room),
+      takenDivisions: rooms.takenDivisions(room),
       full: rooms.isFull(room),
+      spectatorsFull: rooms.spectatorsFull(room),
       // 방을 만든 사람이면 입장 화면에 "진행만 하기"를 보여준다.
       canHostOnly: willBeHost(room),
     });
   });
 
   socket.on('room:join', (payload, ack) => {
-    const { code, nickname, avatarId, hostOnly } = payload || {};
+    const { code, division, avatarId, hostOnly } = payload || {};
+    // role: 'player'(게임 참가) | 'spectator'(관전만) | 'host'(진행만 하는 방장). 예전 hostOnly: true도 받는다.
+    const role = hostOnly === true ? 'host' : payload && typeof payload.role === 'string' ? payload.role : 'player';
     const room = rooms.getRoom(code);
     if (!room) return reply(ack, { ok: false, error: '방을 찾을 수 없습니다. 방 코드를 확인해 주세요.' });
     if (!me(room)) {
       const becomesHost = willBeHost(room);
       // 진행만 하기는 호스트가 될 사람만 고를 수 있다. 진행자가 없으면 게임을 진행할 사람이 없기 때문이다.
-      if (hostOnly === true && !becomesHost) {
+      if (role === 'host' && !becomesHost) {
         return reply(ack, { ok: false, error: '진행만 하기는 방을 만든 사람(호스트)만 고를 수 있습니다.' });
       }
-      const result = rooms.addPlayer(room, { secret, nickname, avatarId, playing: hostOnly !== true });
-      if (result.error) {
-        return reply(ack, { ok: false, error: result.error, takenAvatars: rooms.takenAvatars(room) });
+      // 방을 만든 사람은 순수 관전자가 될 수 없다 (그러면 진행할 사람이 없다). 진행만 하기를 쓴다.
+      if (role === 'spectator' && secret === room.creatorSecret) {
+        return reply(ack, { ok: false, error: '방을 만든 사람은 관전 대신 "진행만 하기"를 골라 주세요.' });
       }
-      if (becomesHost) room.hostId = result.player.id;
+      const result = rooms.joinRoom(room, { secret, division, avatarId, role });
+      if (result.error) {
+        return reply(ack, {
+          ok: false,
+          error: result.error,
+          takenAvatars: rooms.takenAvatars(room),
+          takenDivisions: rooms.takenDivisions(room),
+        });
+      }
+      // 순수 관전자는 호스트가 되지 않는다 (호스트는 참가자 또는 진행만 하는 방장).
+      if (becomesHost && role !== 'spectator') room.hostId = result.player.id;
     }
     attach(socket, room);
     reply(ack, { ok: true });

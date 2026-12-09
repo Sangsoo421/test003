@@ -49,16 +49,16 @@ for (const n of [2, 3, 4, 5, 6, 7, 8]) {
     await game.start(players);
     await game.charge(A, players, players);
     // 관전자: 게임 중에 들어와 이번 라운드에 참가하지 않는 사람
-    // (8명이면 방이 가득 차 들어올 수 없으므로 관전자 화면은 생략)
-    const S = n < 8 ? await game.player(NAMES[8]) : null;
-    if (S) await S.join(code, NAMES[8], 15);
+    // 순수 관전자 (8명이 차도 관전석으로 들어올 수 있다)
+    const S = await game.player('관전자');
+    await S.watch(code, NAMES[0]);
     await game.round(A, SCENES[n].map(([i, skill, t]) => [players[i], skill, t === undefined ? undefined : players[t]]), players);
-    if (S) await S.waitSummary();
+    await S.waitSummary();
 
     const B = players[1];
     for (const width of [360, 412]) {
       for (const [page, who] of [[B, 'player'], [S, 'spectator']]) {
-        if (who === 'spectator' && (width === 360 || !S)) continue;
+        if (who === 'spectator' && width === 360) continue;
         await page.setViewportSize({ width, height: 900 });
         await page.waitForTimeout(200);
         const r = await checkArena(page, `${n}명 ${who} @${width}`);

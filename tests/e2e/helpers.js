@@ -10,7 +10,8 @@ const FAST_TIMING = { revealMs: 1200, graceMs: 2500, ttlMs: 3000 };
 
 const DEVICE_KEYS = ['viewport', 'userAgent', 'deviceScaleFactor', 'isMobile', 'hasTouch'];
 
-const NAMES = ['에이', '비이', '씨이', '디이', '이이', '에프', '지이', '에이치', '아이'];
+// 참가자 이름 = 고른 사업부 (server/rooms.js DIVISIONS와 같은 순서)
+const NAMES = ['선강사업부', '압연사업부', '정비기술센터', '품질사업부', '인천공장', '포항공장', '노무지원총괄', '본부직속(실)'];
 
 /**
  * 플레이어 한 명 = 브라우저 컨텍스트 하나 (localStorage, 플레이어 ID가 따로).
@@ -118,24 +119,42 @@ function decorate(page, { name, context, base: baseUrl }) {
       if (await page.locator('#screen-rules').isVisible()) await page.click('#btn-rules-close');
     },
 
-    async createRoom(nickname, avatarIndex = 0) {
+    async createRoom(nickname, avatarIndex = 0, options = {}) {
       await page.goto(`${baseUrl}/`);
       await page.click('#btn-create');
       await page.waitForURL(/\/room\/[A-Z0-9]+$/);
       const code = page.url().split('/').pop();
-      await page.joinForm(nickname, avatarIndex);
+      await page.joinForm(nickname, avatarIndex, options);
       return code;
     },
 
-    async join(code, nickname, avatarIndex) {
+    async join(code, nickname, avatarIndex, options = {}) {
       await page.goto(`${baseUrl}/room/${code}`);
-      await page.joinForm(nickname, avatarIndex);
+      await page.joinForm(nickname, avatarIndex, options);
     },
 
-    async joinForm(nickname, avatarIndex) {
+    // 순수 관전자로 입장 (사업부만 고른다)
+    async watch(code, division = NAMES[0]) {
+      await page.goto(`${baseUrl}/room/${code}`);
+      await page.joinForm(division, null, { role: 'spectator' });
+    },
+
+    /** 입장 화면에서 입장 방법·사업부·캐릭터를 고르고 입장한다.
+     *  name이 사업부 이름이 아니면 아직 비어 있는 첫 사업부를 고른다. role: 'player' | 'spectator' | 'host' */
+    async pickJoin(name, avatarIndex, { role = 'player' } = {}) {
       await page.waitScreen('screen-join');
-      await page.fill('#input-nickname', nickname);
-      await page.click(`#avatar-grid .avatar-option >> nth=${avatarIndex}`);
+      if (role === 'spectator') await page.check('#role-spectator');
+      if (role === 'host') await page.check('#input-host-only');
+      if (role === 'player') await page.check('#role-player');
+      const division = NAMES.includes(name)
+        ? page.locator(`#division-grid [data-division="${name}"]`)
+        : page.locator('#division-grid .division-option:not([disabled])').first();
+      await division.click();
+      if (role === 'player') await page.click(`#avatar-grid .avatar-option >> nth=${avatarIndex}`);
+    },
+
+    async joinForm(nickname, avatarIndex, options = {}) {
+      await page.pickJoin(nickname, avatarIndex, options);
       await page.click('#btn-join');
       // 처음 입장하면 룰 안내가 자동으로 뜬다 (F-08).
       await page.locator('#app > .screen:not([hidden]):not(#screen-join)').waitFor();
@@ -143,6 +162,7 @@ function decorate(page, { name, context, base: baseUrl }) {
       // 공개 ID (대상 지정·결과 비교용). localStorage의 비밀 값(state.playerId)과는 다르다.
       await page.waitForFunction(() => state.room && state.room.you, null, { polling: 30 });
       page.pid = await page.evaluate(() => state.room.you);
+      page.nickname = await page.evaluate(() => state.room.players.find((p) => p.id === state.room.you).nickname);
     },
 
     async choose(skill, target) {

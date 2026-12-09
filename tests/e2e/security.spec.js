@@ -2,7 +2,7 @@
 // 서버 검증, 보안, 엣지 케이스 (PRD §7 공정성·보안, §8 저작권)
 const fs = require('node:fs');
 const path = require('node:path');
-const { test, expect, FAST_TIMING } = require('./helpers');
+const { test, expect, FAST_TIMING, NAMES } = require('./helpers');
 
 const ROOT = path.join(__dirname, '..', '..');
 
@@ -120,43 +120,32 @@ test.describe('서버 검증: 화면을 거치지 않은 소켓 요청', () => {
 });
 
 test.describe('보안·입력 처리', () => {
-  test('@smoke 닉네임의 HTML은 실행되지 않고 모든 화면에서 글자로 보임', async ({ game }) => {
+  test('@smoke 이름은 정해진 사업부만: HTML·임의 이름·이상한 입장 방법은 서버가 거부, 이름은 글자로만 표시', async ({ game }) => {
     const host = await game.player('호스트');
     let dialogs = 0;
-    const payload = '<img src=x onerror=alert(1)>';
-    const code = await host.createRoom('호스트', 0);
+    const code = await host.createRoom(NAMES[0], 0);
     const evil = await game.player('악성');
-    evil.on('dialog', (d) => {
-      dialogs++;
-      d.dismiss();
-    });
-    host.on('dialog', (d) => {
-      dialogs++;
-      d.dismiss();
-    });
+    for (const p of [host, evil]) {
+      p.on('dialog', (d) => {
+        dialogs++;
+        d.dismiss();
+      });
+    }
     await evil.goto(`${game.base}/room/${code}`);
     await evil.waitScreen('screen-join');
-    // 입력창은 10자까지라 서버로 직접 보낸다 → 길이 제한으로 거부되는지, 10자 이내 HTML은 글자로 표시되는지
-    const long = await evil.emitAck('room:join', { code, nickname: payload, avatarId: 'char-03' });
-    expect(long.ok).toBe(false);
-    const short = '<b>x</b>"\'';
-    await evil.joinForm(short, 2);
-    const players = [host, evil];
-    await expect(host.locator('#lobby-players')).toContainText(short);
-    await expect(host.locator('#lobby-players b')).toHaveCount(0);
-    await game.start(players);
-    await expect(host.locator('#status-list')).toContainText(short);
-    await host.click('.skill-btn[data-skill="파"]');
-    await expect(host.locator('#target-buttons')).toContainText(short);
-    await host.click(`[data-target="${evil.pid}"]`);
-    await host.click('#btn-decide');
-    await evil.choose('아');
-    await host.click('#btn-reveal');
-    await Promise.all(players.map((p) => p.waitSummary()));
-    await expect(host.locator('#summary-list')).toContainText(short);
-    await game.next(host, players, 'screen-end');
-    await expect(host.locator('#ranking-list')).toContainText(short);
-    expect(await host.locator('main b, #status-list b').count()).toBe(0);
+    for (const payload of [
+      { division: '<img src=x onerror=alert(1)>', avatarId: 'char-03' },
+      { nickname: '<b>x</b>', avatarId: 'char-03' },
+      { division: { toString: 1 }, avatarId: 'char-03' },
+      { division: NAMES[1], avatarId: 'char-03', role: '__proto__' },
+      { division: NAMES[1], role: 'spectator', avatarId: 'char-03', hostOnly: 'yes' },
+    ]) {
+      const res = await evil.emitAck('room:join', { code, ...payload });
+      if (payload.role === 'spectator') continue; // 관전자 입장은 정상 (hostOnly는 true일 때만 본다)
+      expect(res.ok, JSON.stringify(payload)).toBe(false);
+    }
+    expect(await evil.evaluate(() => state.room && state.room.players.map((p) => p.nickname))).toEqual([NAMES[0], `${NAMES[1]} 관전1`]);
+    expect(await host.locator('main img[src="x"]').count()).toBe(0);
     expect(dialogs).toBe(0);
   });
 

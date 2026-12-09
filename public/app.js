@@ -1,6 +1,17 @@
 'use strict';
 
-const NICKNAME_MAX = 10;
+const MAX_SPECTATORS = 50;
+// 이름 대신 고르는 사업부. server/rooms.js에도 같은 목록이 있다 (단위 테스트가 같은지 확인).
+const DIVISIONS = [
+  '선강사업부',
+  '압연사업부',
+  '정비기술센터',
+  '품질사업부',
+  '인천공장',
+  '포항공장',
+  '노무지원총괄',
+  '본부직속(실)',
+];
 const MIN_PLAYERS = 2;
 const STORAGE_PLAYER_ID = 'dbg.playerId';
 const STORAGE_RULES_SEEN = 'dbg.rulesSeen';
@@ -125,6 +136,8 @@ const state = {
   room: null, // 서버가 보낸 publicState
   selectedAvatar: null,
   takenAvatars: [],
+  takenDivisions: [],
+  selectedDivision: null,
   rulesOpen: false,
   currentScreen: null,
   pick: { round: 0, skill: null, targetId: null }, // 결정 전에 고르고 있는 기술
@@ -284,29 +297,74 @@ function showJoin(info) {
   stopReveal();
   $('join-code').textContent = info.code;
   $('join-error').textContent = '';
+  // 방을 만든 사람: 게임 참가 / 진행만 하기. 그 밖의 사람: 게임 참가 / 관전만 하기.
   $('host-only-option').hidden = !info.canHostOnly;
+  $('role-spectator-option').hidden = Boolean(info.canHostOnly);
   if (!info.canHostOnly) $('input-host-only').checked = false;
-  updateHostOnly();
+  if (info.canHostOnly) $('role-spectator').checked = false;
+  if (!joinRole()) $('role-player').checked = true;
   updateJoinInfo(info);
   render();
   showScreen('screen-join');
 }
 
 // F-05 관전 안내, 최대 인원 안내, 다른 사람이 고른 캐릭터 갱신
-function updateJoinInfo({ status, takenAvatars, full }) {
+function joinRole() {
+  const checked = document.querySelector('input[name="join-role"]:checked');
+  return checked ? checked.value : null;
+}
+
+function updateJoinInfo(info) {
+  const { status, takenAvatars, takenDivisions, full, spectatorsFull } = info;
+  state.joinInfo = info;
   state.takenAvatars = takenAvatars || [];
+  state.takenDivisions = takenDivisions || [];
   if (state.takenAvatars.includes(state.selectedAvatar)) state.selectedAvatar = null;
+  // 참가자 8명이 다 차면 게임 참가를 막고 관전으로 돌린다.
+  $('role-player').disabled = Boolean(full);
+  $('role-spectator').disabled = Boolean(spectatorsFull);
+  if (full && $('role-player').checked) {
+    if (!$('host-only-option').hidden) $('input-host-only').checked = true;
+    else if (!spectatorsFull) $('role-spectator').checked = true;
+  }
   const notice = $('join-notice');
-  if (full) {
-    notice.textContent = '방이 가득 찼습니다. (최대 8명)';
-  } else if (status && status !== 'lobby') {
+  const role = joinRole();
+  if (full && spectatorsFull) {
+    notice.textContent = `방이 가득 찼습니다. (참가 8명, 관전 ${MAX_SPECTATORS}명)`;
+  } else if (full) {
+    notice.textContent = '참가자 8명이 모두 찼어요. 관전으로 입장할 수 있어요.';
+  } else if (role === 'player' && status && status !== 'lobby') {
     notice.textContent = '게임이 진행 중입니다. 입장하면 관전하다가 다음 게임부터 참가합니다.';
   } else {
     notice.textContent = '';
   }
   notice.hidden = !notice.textContent;
-  $('btn-join').disabled = Boolean(full) && !$('input-host-only').checked;
-  renderAvatarGrid();
+  $('btn-join').disabled = !role || (role === 'player' && full) || (role === 'spectator' && spectatorsFull);
+  updateRole();
+}
+
+// 사업부: 게임 참가는 사업부마다 한 명이라 이미 참가한 사업부는 고를 수 없다. 관전·진행은 어느 사업부든 된다.
+function renderDivisionGrid() {
+  const grid = $('division-grid');
+  const player = joinRole() === 'player';
+  if (player && state.takenDivisions.includes(state.selectedDivision)) state.selectedDivision = null;
+  grid.replaceChildren();
+  for (const name of DIVISIONS) {
+    const taken = player && state.takenDivisions.includes(name);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'division-option';
+    btn.dataset.division = name;
+    btn.disabled = taken;
+    btn.setAttribute('aria-pressed', String(state.selectedDivision === name));
+    btn.appendChild(el('span', name));
+    if (taken) btn.appendChild(el('span', '참가 중', 'taken'));
+    btn.addEventListener('click', () => {
+      state.selectedDivision = name;
+      grid.querySelectorAll('.division-option').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.division === name)));
+    });
+    grid.appendChild(btn);
+  }
 }
 
 function selectAvatar(id) {
@@ -339,12 +397,19 @@ function renderAvatarGrid() {
   }
 }
 
-// 진행만 하면 캐릭터를 고르지 않는다.
-function updateHostOnly() {
-  $('avatar-fieldset').hidden = $('input-host-only').checked;
+// 게임에 참가할 때만 캐릭터를 고른다 (진행만 하기·관전은 캐릭터 없음).
+function updateRole() {
+  $('avatar-fieldset').hidden = joinRole() !== 'player';
+  renderDivisionGrid();
+  if (joinRole() === 'player') renderAvatarGrid();
 }
 
-$('input-host-only').addEventListener('change', updateHostOnly);
+document.querySelectorAll('input[name="join-role"]').forEach((input) => {
+  input.addEventListener('change', () => {
+    if (state.joinInfo) updateJoinInfo(state.joinInfo);
+    else updateRole();
+  });
+});
 
 $('btn-random').addEventListener('click', () => {
   const free = AVATARS.filter((a) => !state.takenAvatars.includes(a.id));
@@ -357,26 +422,26 @@ socket.on('room:avatars', (info) => {
 
 $('form-join').addEventListener('submit', (e) => {
   e.preventDefault();
-  const nickname = $('input-nickname').value.trim();
-  const length = [...nickname].length;
-  if (length < 1 || length > NICKNAME_MAX) {
-    $('join-error').textContent = `닉네임은 1~${NICKNAME_MAX}자로 입력해 주세요.`;
+  const role = joinRole();
+  const division = state.selectedDivision;
+  if (!division) {
+    $('join-error').textContent = '사업부를 골라 주세요.';
     return;
   }
-  const hostOnly = !$('host-only-option').hidden && $('input-host-only').checked;
-  if (!hostOnly && !state.selectedAvatar) {
+  if (role === 'player' && !state.selectedAvatar) {
     $('join-error').textContent = '캐릭터를 골라 주세요.';
     return;
   }
   $('btn-join').disabled = true;
-  const avatarId = hostOnly ? null : state.selectedAvatar;
-  socket.emit('room:join', { code: state.code, nickname, avatarId, hostOnly }, (res) => {
+  const avatarId = role === 'player' ? state.selectedAvatar : null;
+  socket.emit('room:join', { code: state.code, division, avatarId, role }, (res) => {
     $('btn-join').disabled = false;
     if (!res || !res.ok) {
       if (res && res.takenAvatars) {
         state.takenAvatars = res.takenAvatars;
+        state.takenDivisions = res.takenDivisions || state.takenDivisions;
         if (state.takenAvatars.includes(state.selectedAvatar)) state.selectedAvatar = null;
-        renderAvatarGrid();
+        updateRole();
       }
       $('join-error').textContent = (res && res.error) || '입장하지 못했습니다.';
       return;
@@ -416,7 +481,8 @@ function playerMeta(p, room, { compact = false } = {}) {
   meta.appendChild(el('span', p.nickname, 'player-name'));
   const badges = el('div', undefined, 'badges');
   if (!compact && p.id === room.hostId) badges.appendChild(createBadge('👑 호스트', 'badge-host'));
-  if (!p.playing) badges.appendChild(createBadge('🎙️ 진행만'));
+  if (p.spectator) badges.appendChild(createBadge('👀 관전'));
+  else if (!p.playing) badges.appendChild(createBadge('🎙️ 진행만'));
   if (p.id === room.you) badges.appendChild(createBadge('나', 'badge-me'));
   if (!p.connected) badges.appendChild(createBadge('📵 연결 끊김', 'badge-off'));
   meta.appendChild(badges);
@@ -426,12 +492,14 @@ function playerMeta(p, room, { compact = false } = {}) {
 function renderLobby(room) {
   const list = $('lobby-players');
   list.replaceChildren();
-  for (const p of room.players) {
+  // 순수 관전자는 최대 50명이라 목록에 넣지 않고 수만 보여 준다.
+  for (const p of room.players.filter((x) => !x.spectator)) {
     const li = document.createElement('li');
     li.appendChild(chatAnchor(createAvatar(p.avatarId), p.id));
     li.appendChild(playerMeta(p, room).meta);
     list.appendChild(li);
   }
+  renderSpectatorCount(room, $('lobby-spectators'));
   $('lobby-code').textContent = room.code;
   $('lobby-count').textContent = `참가자 ${playingCount(room)}명 / 최대 8명`;
   $('share-link').value = shareLink(room);
@@ -440,6 +508,12 @@ function renderLobby(room) {
   const enough = playingCount(room) >= MIN_PLAYERS;
   $('btn-start').disabled = !enough;
   $('start-hint').textContent = enough ? '' : `참가자가 ${MIN_PLAYERS}명 이상이어야 시작할 수 있습니다.`;
+}
+
+function renderSpectatorCount(room, node) {
+  const watchers = room.players.filter((p) => p.spectator && !p.left);
+  node.hidden = !watchers.length;
+  node.textContent = watchers.length ? `👀 관전 ${watchers.length}명 / 최대 ${MAX_SPECTATORS}명` : '';
 }
 
 function shareLink(room) {
@@ -489,7 +563,7 @@ function displayedPlayers(room) {
 function renderStatusPanel(room) {
   const list = $('status-list');
   list.replaceChildren();
-  for (const p of displayedPlayers(room)) {
+  for (const p of displayedPlayers(room).filter((x) => !x.spectator)) {
     const li = el('li', undefined, 'status-item');
     if (p.inGame && !p.alive) li.classList.add('is-out');
     if (p.id === room.you) li.classList.add('is-me');
@@ -531,7 +605,8 @@ function renderRound(room) {
   $('choice-area').hidden = !canPlay;
   $('out-notice').hidden = !(self && self.inGame && !self.alive); // F-26
   $('spectator-notice').hidden = !(self && self.playing && !self.inGame); // F-05
-  $('host-only-notice').hidden = !(self && !self.playing);
+  $('host-only-notice').hidden = !(self && !self.playing && !self.spectator);
+  $('watch-notice').hidden = !(self && self.spectator);
 
   if (canPlay) {
     // 새 라운드면 고르던 것을 비우고, 재접속이면 결정한 선택을 되살린다.
@@ -572,7 +647,7 @@ function renderRoundTimer() {
   const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   const box = $('round-timer');
   const over = leftMs <= 0;
-  // 남은 시간이 전체의 1/4 이하(최대 10초)면 재촉 표시. 45초 라운드면 10초부터.
+  // 남은 시간이 전체의 1/4 이하(최대 10초)면 재촉 표시. 60초 라운드면 10초부터.
   const urgent = !over && left <= Math.min(10, total / 4000);
   // 색만으로 구분하지 않게 글자와 아이콘도 바꾼다.
   const text = over ? '⌛ 시간 초과 · 아직 고를 수 있어요' : urgent ? `⏰ ${clock} 서둘러요!` : `⏱️ ${clock}`;
@@ -1647,6 +1722,7 @@ for (const emoji of REACTIONS) {
 // 게임 중에 아웃됐거나(F-26) 관전 중(F-05)이면 응원·구경 문구로 바꾼다.
 function isWatching(room) {
   const self = room && room.players.find((p) => p.id === room.you);
+  if (self && self.spectator) return true; // 순수 관전자는 늘 관전용 문구
   if (!self || !self.playing) return false;
   const inGame = room.status === 'choosing' || room.status === 'revealing';
   return inGame && (!self.inGame || !self.alive);
