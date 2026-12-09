@@ -90,8 +90,8 @@ test('@smoke 빠른 말: 관전자가 누르면 바로 말풍선으로 보내지
   await expect(A.locator('#chat-bar')).toBeHidden(); // 참가자는 채팅 없음
   const quick = W.locator('.chat-quick-btn');
   expect(await quick.count()).toBeGreaterThanOrEqual(8);
-  await W.locator('.chat-quick-btn', { hasText: '구경할게요' }).click();
-  await expect(players[1].locator(`.chat-bubble[data-player="${W.pid}"] .chat-bubble-text`)).toHaveText('👀 구경할게요');
+  await W.locator('.chat-quick-btn', { hasText: '힘내세요' }).click();
+  await expect(players[1].locator(`.chat-bubble[data-player="${W.pid}"] .chat-bubble-text`)).toHaveText('📣 힘내세요!');
   await expect(W.locator('#input-chat')).toHaveCount(0); // 직접 입력은 없다
   await expect(W.locator('.chat-quick-btn', { hasText: '나이스 샷' })).toHaveCount(1);
   await expect(W.locator('.chat-quick-btn', { hasText: '굿 게임' })).toHaveCount(1);

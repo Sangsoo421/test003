@@ -126,7 +126,7 @@ test.describe('F-03 ~ F-04 닉네임과 캐릭터', () => {
     await expect(w1.locator('#watch-notice')).toBeVisible();
     await expect(w1.locator('#choice-area')).toBeHidden();
     await expect(w1.locator('#status-list .status-item')).toHaveCount(2);
-    await expect(w1.locator('#chat-quick')).toContainText('👀 구경할게요');
+    await expect(w1.locator('#chat-quick')).toContainText('📣 힘내세요!');
     await host.click('.skill-btn[data-skill="파"]');
     await expect(host.locator('.target-btn')).toHaveCount(1); // 관전자는 대상에 없다
     // 방을 만든 사람은 관전으로 입장할 수 없다 (진행만 하기를 쓴다)

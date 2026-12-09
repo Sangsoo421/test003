@@ -19,7 +19,6 @@ const QUICK_CHATS = Object.freeze([
 ]);
 // 아웃됐거나 관전 중인 사람에게 보여 주는 빠른 말
 const SPECTATOR_CHATS = Object.freeze([
-  '👀 구경할게요',
   '🙅 쏘지 마세요!',
   '📣 힘내세요!',
   '🍿 꿀잼이에요',
