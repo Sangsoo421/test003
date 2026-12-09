@@ -73,7 +73,7 @@ test.describe('F-18 ~ F-21 결과 공개 (실제 시간 설정 서버)', () => {
     await B.waitForFunction(() => state.reveal.phase === 'count1', null, { polling: 30 });
     await expect(B.locator('.countdown')).toHaveText('1');
     await expect(B.locator('.reveal-bubble[data-skill="파"]')).toBeVisible();
-    await expect(B.locator('.reveal-target')).toHaveText('→ 비이');
+    await expect(B.locator('.reveal-target')).toHaveText('→ 압연');
     await A.waitForFunction(() => state.reveal.phase === 'attacks', null, { polling: 30 });
     await expect(A.locator('#arena-fx .projectile')).toHaveCount(1);
     await expect(B.locator('.impact-hit')).toContainText('명중');
@@ -90,9 +90,9 @@ test.describe('F-18 ~ F-21 결과 공개 (실제 시간 설정 서버)', () => {
     await game.round(A, [[A, '파', B], [B, '막'], [C, '아']], players);
     const items = await C.locator('#summary-list li').allInnerTexts();
     expect(items).toEqual([
-      '💥 에이: 파 → 비이 — 막힘 · 남은 기 0',
-      '🛡️ 비이: 막 · 남은 기 1',
-      '🔆 씨이: 아 — 기 +1 · 남은 기 2',
+      '💥 선강사업부: 파 → 압연사업부 — 막힘 · 남은 기 0',
+      '🛡️ 압연사업부: 막 · 남은 기 1',
+      '🔆 정비기술센터: 아 — 기 +1 · 남은 기 2',
     ]);
     await expect(C.locator('#summary-out')).toHaveText('아무도 아웃되지 않았습니다.');
     await expect(A.locator('#btn-next')).toHaveText('다음 라운드');
@@ -125,7 +125,7 @@ test.describe('F-22 ~ F-26 상태창', () => {
         window.__seen = null;
         const list = document.getElementById('status-list');
         new MutationObserver(() => {
-          const item = [...list.querySelectorAll('.status-item')].find((li) => li.textContent.includes('비이'));
+          const item = [...list.querySelectorAll('.status-item')].find((li) => li.textContent.includes('압연'));
           if (item && item.textContent.includes('✔ 선택 완료') && window.__seen === null) window.__seen = Date.now();
         }).observe(list, { childList: true, subtree: true, characterData: true });
       });
@@ -190,15 +190,15 @@ test.describe('F-27 ~ F-28 게임 종료와 새 게임', () => {
     await game.next(A, everyone, 'screen-end');
 
     await expect(C.locator('#end-title')).toHaveText('승리!');
-    await expect(C.locator('.winner-name')).toHaveText('비이 승리!');
+    await expect(C.locator('.winner-name')).toHaveText('압연사업부 승리!');
     const winnerImg = C.locator('.winner-avatar img');
     await expect(winnerImg).toHaveAttribute('src', '/avatars/char-02.svg');
     expect((await winnerImg.boundingBox()).width).toBeGreaterThanOrEqual(120);
     const rows = await C.locator('#ranking-list li').allInnerTexts();
     expect(rows.map((r) => r.replace(/\s+/g, ' ').trim())).toEqual([
-      '🥇 1위 비이 생존',
-      '🥈 2위 에이 2라운드 아웃',
-      '🥉 3위 씨이 1라운드 아웃',
+      '🥇 1위 압연사업부 생존',
+      '🥈 2위 선강사업부 2라운드 아웃',
+      '🥉 3위 정비기술센터 1라운드 아웃',
     ]);
     await expect(B.locator('#btn-new-game')).toBeHidden();
 
@@ -245,7 +245,7 @@ test.describe('F-27 ~ F-28 게임 종료와 새 게임', () => {
       if (attack) alive = alive.filter((p) => p !== target);
       await game.next(A, players, alive.length > 1 ? 'screen-round' : 'screen-end');
     }
-    await expect(players[5].locator('.winner-name')).toHaveText('에이 승리!');
+    await expect(players[5].locator('.winner-name')).toHaveText('선강사업부 승리!');
     await expect(players[5].locator('#ranking-list li')).toHaveCount(8);
   });
 });

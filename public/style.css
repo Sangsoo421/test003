@@ -1266,20 +1266,36 @@ legend {
 }
 
 .arena-cards {
-  display: grid;
-  grid-template-columns: repeat(var(--cols, 3), 1fr);
-  gap: var(--sp-2);
+  position: relative;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  min-height: 160px;
 }
 
+/* 정다각형 꼭짓점 위치는 layoutArena()가 left·top·크기로 정한다.
+   카드에 바탕을 깔아 뒤로 지나가는 화살표가 글자를 가리지 않게 한다 (화살표는 카드 테두리에서 시작·끝). */
 .arena-card {
-  position: relative;
+  position: absolute;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: var(--sp-1);
+  padding: 4px 2px;
+  border-radius: 14px;
+  background: rgb(13 18 38 / 72%);
   text-align: center;
   min-width: 0;
+}
+
+.arena-line-empty {
+  min-height: 1.4em;
+}
+
+.arena-face {
+  position: relative;
+  display: grid;
+  place-items: center;
 }
 
 .arena-card .avatar {
@@ -1288,9 +1304,67 @@ legend {
   transition: filter 0.4s;
 }
 
+.arena-cards.is-compact .arena-card .avatar {
+  width: 40px;
+  height: 40px;
+}
+
+.arena-cards.is-compact .arena-card {
+  gap: 1px;
+  padding: 3px 1px;
+}
+
+.arena-cards.is-compact .reveal-bubble {
+  min-height: 20px;
+  padding: 0 6px;
+  border-width: 1.5px;
+  font-size: 11px;
+}
+
+.arena-cards.is-compact .player-name,
+.arena-cards.is-compact .reveal-target,
+.arena-cards.is-compact .impact-from {
+  font-size: 11px;
+}
+
+.arena-cards.is-compact .impact {
+  padding: 0 4px;
+  font-size: 10px;
+}
+
+.arena-cards.is-compact .out-stamp {
+  font-size: 12px;
+  border-width: 2px;
+}
+
+.arena-cards.is-compact .me-tag {
+  left: -8px;
+  font-size: 10px;
+}
+
+/* 내 캐릭터: 테두리와 '나' 글자 (색만으로 구분하지 않음) */
+.arena-card.is-me .avatar {
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--accent);
+}
+
+.me-tag {
+  position: absolute;
+  top: -4px;
+  left: -10px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: #2a1f00;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.5;
+}
+
 .arena-card .player-name {
   width: 100%;
   font-size: var(--fs-xs);
+  font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1335,14 +1409,23 @@ legend {
   }
 }
 
-/* 맞은 카드에: 누가 무엇으로 노렸는지. 뒤로 지나가는 화살표에 가리지 않게 바탕을 깐다. */
+/* 맞은 카드에: 누가 무엇으로 노렸는지. 뒤로 지나가는 화살표에 가리지 않게 바탕을 깐다.
+   한 줄로 자리를 늘 잡아 두어 단계가 바뀌어도 카드가 커지지 않는다. */
 .impact-from,
 .arena-card .reveal-target {
   max-width: 100%;
+  min-height: 1.4em;
   padding: 0 4px;
   border-radius: 6px;
   background: rgb(13 18 38 / 80%);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.impact-from.is-empty,
+.arena-card .reveal-target:empty {
+  background: none;
 }
 
 .impact-from {
@@ -1436,16 +1519,13 @@ legend {
   font-size: var(--fs-sm);
 }
 
-#btn-replay {
-  width: 100%;
-  margin-top: var(--sp-2);
-}
-
+/* 결과 표시는 캐릭터 아래쪽에 겹쳐 붙인다 (카드 크기를 바꾸지 않음) */
 .impact-list {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
+  position: absolute;
+  bottom: -2px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
 }
 
 .impact {
@@ -1509,7 +1589,8 @@ legend {
 
 .out-stamp {
   position: absolute;
-  top: 18px;
+  z-index: 2;
+  top: -4px;
   padding: 0 var(--sp-2);
   border: 3px solid var(--danger);
   border-radius: var(--radius-sm);
@@ -1753,18 +1834,7 @@ legend {
   font-weight: 800;
 }
 
-.summary-list {
-  margin: 0;
-  padding-left: var(--sp-5);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  font-size: var(--fs-sm);
-}
 
-.summary-out {
-  font-weight: 800;
-}
 
 /* ---------- S-07 게임 종료 ---------- */
 #screen-end {
@@ -2171,4 +2241,90 @@ body.chat-open .sticky-actions {
   .confetti {
     display: none;
   }
+}
+
+/* ---------- 입장 방법·사업부 선택 (S-02) ---------- */
+.role-fieldset,
+.division-fieldset {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.role-fieldset > legend,
+.division-fieldset > legend {
+  margin-bottom: var(--sp-2);
+  font-weight: 700;
+}
+
+.division-fieldset > legend .hint {
+  margin-left: var(--sp-1);
+  font-weight: 400;
+}
+
+/* 라디오는 동그라미 (체크 상자 모양과 구분) */
+.check-option input[type="radio"]::before {
+  border-radius: 50%;
+}
+
+.check-option:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.division-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+@media (min-width: 600px) {
+  .division-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.division-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: var(--sp-1) var(--sp-2);
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.division-option[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--surface-3);
+  box-shadow: 0 0 0 3px rgb(255 157 46 / 35%);
+}
+
+.division-option[aria-pressed="true"]::before {
+  content: "✔ ";
+  color: var(--primary);
+}
+
+.division-option:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.division-option .taken {
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+/* 대기실 관전석 요약 */
+.lobby-spectators {
+  margin: var(--sp-2) 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
 }

@@ -1,6 +1,42 @@
 'use strict';
 
-const NICKNAME_MAX = 10;
+const MAX_SPECTATORS = 50;
+// 이름 대신 고르는 사업부. server/rooms.js에도 같은 목록이 있다 (단위 테스트가 같은지 확인).
+const DIVISIONS = [
+  '선강사업부',
+  '압연사업부',
+  '정비기술센터',
+  '품질사업부',
+  '인천공장',
+  '포항공장',
+  '노무지원총괄',
+  '본부직속(실)',
+];
+// 게임 중 캐릭터 카드(상태창·공개 무대·대상 버튼)에는 두 글자로 줄여 보여 준다. 고를 때와 요약·순위는 전체 이름.
+const DIVISION_SHORT = {
+  '선강사업부': '선강',
+  '압연사업부': '압연',
+  '정비기술센터': '정비',
+  '품질사업부': '품질',
+  '인천공장': '인천',
+  '포항공장': '포항',
+  '노무지원총괄': '노무',
+  '본부직속(실)': '직속',
+};
+
+// 글 안의 사업부 이름을 두 글자로 바꾼다 ("정비기술센터 관전1" → "정비 관전1", "← 정비기술센터의 파" → "← 정비의 파")
+function shortName(text) {
+  let out = String(text);
+  for (const [full, short] of Object.entries(DIVISION_SHORT)) out = out.split(full).join(short);
+  return out;
+}
+
+// 카드용 짧은 이름 요소. 전체 이름은 title로 남긴다.
+function shortEl(tag, text, className) {
+  const node = el(tag, shortName(text), className);
+  if (text && shortName(text) !== text) node.title = text;
+  return node;
+}
 const MIN_PLAYERS = 2;
 const STORAGE_PLAYER_ID = 'dbg.playerId';
 const STORAGE_RULES_SEEN = 'dbg.rulesSeen';
@@ -78,7 +114,6 @@ const REVEAL_PHASES = (() => {
   });
 })();
 // '느리게 다시 보기': 카운트다운 없이 기술 공개부터, 이 배수만큼 느리게 (내 화면에서만)
-const REPLAY_SPEED = 2;
 const PHASE_ORDER = [...REVEAL_PHASES.map((p) => p.name), 'done'];
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -125,10 +160,12 @@ const state = {
   room: null, // 서버가 보낸 publicState
   selectedAvatar: null,
   takenAvatars: [],
+  takenDivisions: [],
+  selectedDivision: null,
   rulesOpen: false,
   currentScreen: null,
   pick: { round: 0, skill: null, targetId: null }, // 결정 전에 고르고 있는 기술
-  reveal: { key: null, phase: null, timer: null, timeline: null, replaying: false },
+  reveal: { key: null, phase: null, timer: null, timeline: null },
   celebratedKey: null, // 승리 연출을 이미 보여준 게임
   timer: { round: null, code: null, deadline: 0, total: 60000 }, // 라운드 제한 시간 (performance.now 기준 마감 시각)
 };
@@ -284,29 +321,74 @@ function showJoin(info) {
   stopReveal();
   $('join-code').textContent = info.code;
   $('join-error').textContent = '';
+  // 방을 만든 사람: 게임 참가 / 진행만 하기. 그 밖의 사람: 게임 참가 / 관전만 하기.
   $('host-only-option').hidden = !info.canHostOnly;
+  $('role-spectator-option').hidden = Boolean(info.canHostOnly);
   if (!info.canHostOnly) $('input-host-only').checked = false;
-  updateHostOnly();
+  if (info.canHostOnly) $('role-spectator').checked = false;
+  if (!joinRole()) $('role-player').checked = true;
   updateJoinInfo(info);
   render();
   showScreen('screen-join');
 }
 
 // F-05 관전 안내, 최대 인원 안내, 다른 사람이 고른 캐릭터 갱신
-function updateJoinInfo({ status, takenAvatars, full }) {
+function joinRole() {
+  const checked = document.querySelector('input[name="join-role"]:checked');
+  return checked ? checked.value : null;
+}
+
+function updateJoinInfo(info) {
+  const { status, takenAvatars, takenDivisions, full, spectatorsFull } = info;
+  state.joinInfo = info;
   state.takenAvatars = takenAvatars || [];
+  state.takenDivisions = takenDivisions || [];
   if (state.takenAvatars.includes(state.selectedAvatar)) state.selectedAvatar = null;
+  // 참가자 8명이 다 차면 게임 참가를 막고 관전으로 돌린다.
+  $('role-player').disabled = Boolean(full);
+  $('role-spectator').disabled = Boolean(spectatorsFull);
+  if (full && $('role-player').checked) {
+    if (!$('host-only-option').hidden) $('input-host-only').checked = true;
+    else if (!spectatorsFull) $('role-spectator').checked = true;
+  }
   const notice = $('join-notice');
-  if (full) {
-    notice.textContent = '방이 가득 찼습니다. (최대 8명)';
-  } else if (status && status !== 'lobby') {
+  const role = joinRole();
+  if (full && spectatorsFull) {
+    notice.textContent = `방이 가득 찼습니다. (참가 8명, 관전 ${MAX_SPECTATORS}명)`;
+  } else if (full) {
+    notice.textContent = '참가자 8명이 모두 찼어요. 관전으로 입장할 수 있어요.';
+  } else if (role === 'player' && status && status !== 'lobby') {
     notice.textContent = '게임이 진행 중입니다. 입장하면 관전하다가 다음 게임부터 참가합니다.';
   } else {
     notice.textContent = '';
   }
   notice.hidden = !notice.textContent;
-  $('btn-join').disabled = Boolean(full) && !$('input-host-only').checked;
-  renderAvatarGrid();
+  $('btn-join').disabled = !role || (role === 'player' && full) || (role === 'spectator' && spectatorsFull);
+  updateRole();
+}
+
+// 사업부: 게임 참가는 사업부마다 한 명이라 이미 참가한 사업부는 고를 수 없다. 관전·진행은 어느 사업부든 된다.
+function renderDivisionGrid() {
+  const grid = $('division-grid');
+  const player = joinRole() === 'player';
+  if (player && state.takenDivisions.includes(state.selectedDivision)) state.selectedDivision = null;
+  grid.replaceChildren();
+  for (const name of DIVISIONS) {
+    const taken = player && state.takenDivisions.includes(name);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'division-option';
+    btn.dataset.division = name;
+    btn.disabled = taken;
+    btn.setAttribute('aria-pressed', String(state.selectedDivision === name));
+    btn.appendChild(el('span', name));
+    if (taken) btn.appendChild(el('span', '참가 중', 'taken'));
+    btn.addEventListener('click', () => {
+      state.selectedDivision = name;
+      grid.querySelectorAll('.division-option').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.division === name)));
+    });
+    grid.appendChild(btn);
+  }
 }
 
 function selectAvatar(id) {
@@ -339,12 +421,21 @@ function renderAvatarGrid() {
   }
 }
 
-// 진행만 하면 캐릭터를 고르지 않는다.
-function updateHostOnly() {
-  $('avatar-fieldset').hidden = $('input-host-only').checked;
+// 게임에 참가할 때만 캐릭터를 고른다 (진행만 하기·관전은 캐릭터 없음).
+// 진행만 하기는 사업부도 고르지 않는다 (서버가 이름을 "진행자"로 붙인다).
+function updateRole() {
+  $('avatar-fieldset').hidden = joinRole() !== 'player';
+  $('division-fieldset').hidden = joinRole() === 'host';
+  renderDivisionGrid();
+  if (joinRole() === 'player') renderAvatarGrid();
 }
 
-$('input-host-only').addEventListener('change', updateHostOnly);
+document.querySelectorAll('input[name="join-role"]').forEach((input) => {
+  input.addEventListener('change', () => {
+    if (state.joinInfo) updateJoinInfo(state.joinInfo);
+    else updateRole();
+  });
+});
 
 $('btn-random').addEventListener('click', () => {
   const free = AVATARS.filter((a) => !state.takenAvatars.includes(a.id));
@@ -357,26 +448,26 @@ socket.on('room:avatars', (info) => {
 
 $('form-join').addEventListener('submit', (e) => {
   e.preventDefault();
-  const nickname = $('input-nickname').value.trim();
-  const length = [...nickname].length;
-  if (length < 1 || length > NICKNAME_MAX) {
-    $('join-error').textContent = `닉네임은 1~${NICKNAME_MAX}자로 입력해 주세요.`;
+  const role = joinRole();
+  const division = role === 'host' ? null : state.selectedDivision;
+  if (!division && role !== 'host') {
+    $('join-error').textContent = '사업부를 골라 주세요.';
     return;
   }
-  const hostOnly = !$('host-only-option').hidden && $('input-host-only').checked;
-  if (!hostOnly && !state.selectedAvatar) {
+  if (role === 'player' && !state.selectedAvatar) {
     $('join-error').textContent = '캐릭터를 골라 주세요.';
     return;
   }
   $('btn-join').disabled = true;
-  const avatarId = hostOnly ? null : state.selectedAvatar;
-  socket.emit('room:join', { code: state.code, nickname, avatarId, hostOnly }, (res) => {
+  const avatarId = role === 'player' ? state.selectedAvatar : null;
+  socket.emit('room:join', { code: state.code, division, avatarId, role }, (res) => {
     $('btn-join').disabled = false;
     if (!res || !res.ok) {
       if (res && res.takenAvatars) {
         state.takenAvatars = res.takenAvatars;
+        state.takenDivisions = res.takenDivisions || state.takenDivisions;
         if (state.takenAvatars.includes(state.selectedAvatar)) state.selectedAvatar = null;
-        renderAvatarGrid();
+        updateRole();
       }
       $('join-error').textContent = (res && res.error) || '입장하지 못했습니다.';
       return;
@@ -413,10 +504,12 @@ $('btn-rules-close').addEventListener('click', () => {
 // ---------- 대기실 (S-04) ----------
 function playerMeta(p, room, { compact = false } = {}) {
   const meta = el('div', undefined, 'player-meta');
-  meta.appendChild(el('span', p.nickname, 'player-name'));
+  // 상태창(compact)은 카드가 좁아 두 글자 이름
+  meta.appendChild(compact ? shortEl('span', p.nickname, 'player-name') : el('span', p.nickname, 'player-name'));
   const badges = el('div', undefined, 'badges');
   if (!compact && p.id === room.hostId) badges.appendChild(createBadge('👑 호스트', 'badge-host'));
-  if (!p.playing) badges.appendChild(createBadge('🎙️ 진행만'));
+  if (p.spectator) badges.appendChild(createBadge('👀 관전'));
+  else if (!p.playing) badges.appendChild(createBadge('🎙️ 진행만'));
   if (p.id === room.you) badges.appendChild(createBadge('나', 'badge-me'));
   if (!p.connected) badges.appendChild(createBadge('📵 연결 끊김', 'badge-off'));
   meta.appendChild(badges);
@@ -426,12 +519,15 @@ function playerMeta(p, room, { compact = false } = {}) {
 function renderLobby(room) {
   const list = $('lobby-players');
   list.replaceChildren();
-  for (const p of room.players) {
+  // 목록에는 게임에 참가하는 사업부 대표(최대 8명)만 보여 준다.
+  // 진행자는 목록에 넣지 않고, 순수 관전자는 최대 50명이라 수만 보여 준다.
+  for (const p of room.players.filter((x) => x.playing)) {
     const li = document.createElement('li');
     li.appendChild(chatAnchor(createAvatar(p.avatarId), p.id));
     li.appendChild(playerMeta(p, room).meta);
     list.appendChild(li);
   }
+  renderSpectatorCount(room, $('lobby-spectators'));
   $('lobby-code').textContent = room.code;
   $('lobby-count').textContent = `참가자 ${playingCount(room)}명 / 최대 8명`;
   $('share-link').value = shareLink(room);
@@ -440,6 +536,12 @@ function renderLobby(room) {
   const enough = playingCount(room) >= MIN_PLAYERS;
   $('btn-start').disabled = !enough;
   $('start-hint').textContent = enough ? '' : `참가자가 ${MIN_PLAYERS}명 이상이어야 시작할 수 있습니다.`;
+}
+
+function renderSpectatorCount(room, node) {
+  const watchers = room.players.filter((p) => p.spectator && !p.left);
+  node.hidden = !watchers.length;
+  node.textContent = watchers.length ? `👀 관전 ${watchers.length}명 / 최대 ${MAX_SPECTATORS}명` : '';
 }
 
 function shareLink(room) {
@@ -489,7 +591,8 @@ function displayedPlayers(room) {
 function renderStatusPanel(room) {
   const list = $('status-list');
   list.replaceChildren();
-  for (const p of displayedPlayers(room)) {
+  // 경기 중인 사업부 대표만 (진행자·관전자 제외)
+  for (const p of displayedPlayers(room).filter((x) => x.playing)) {
     const li = el('li', undefined, 'status-item');
     if (p.inGame && !p.alive) li.classList.add('is-out');
     if (p.id === room.you) li.classList.add('is-me');
@@ -501,9 +604,7 @@ function renderStatusPanel(room) {
     }
     li.appendChild(chatAnchor(createAvatar(p.avatarId), p.id));
     const { meta, badges } = playerMeta(p, room, { compact: true });
-    if (!p.playing) {
-      // 진행만 하는 호스트: "진행만" 배지는 playerMeta가 붙인다.
-    } else if (!p.inGame) {
+    if (!p.inGame) {
       badges.prepend(createBadge('관전'));
     } else {
       const status = [];
@@ -531,7 +632,8 @@ function renderRound(room) {
   $('choice-area').hidden = !canPlay;
   $('out-notice').hidden = !(self && self.inGame && !self.alive); // F-26
   $('spectator-notice').hidden = !(self && self.playing && !self.inGame); // F-05
-  $('host-only-notice').hidden = !(self && !self.playing);
+  $('host-only-notice').hidden = !(self && !self.playing && !self.spectator);
+  $('watch-notice').hidden = !(self && self.spectator);
 
   if (canPlay) {
     // 새 라운드면 고르던 것을 비우고, 재접속이면 결정한 선택을 되살린다.
@@ -572,7 +674,7 @@ function renderRoundTimer() {
   const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   const box = $('round-timer');
   const over = leftMs <= 0;
-  // 남은 시간이 전체의 1/4 이하(최대 10초)면 재촉 표시. 20초 라운드면 5초부터.
+  // 남은 시간이 전체의 1/4 이하(최대 10초)면 재촉 표시. 60초 라운드면 10초부터.
   const urgent = !over && left <= Math.min(10, total / 4000);
   // 색만으로 구분하지 않게 글자와 아이콘도 바꾼다.
   const text = over ? '⌛ 시간 초과 · 아직 고를 수 있어요' : urgent ? `⏰ ${clock} 서둘러요!` : `⏱️ ${clock}`;
@@ -652,7 +754,7 @@ function renderChoice(room, self) {
       btn.disabled = decided;
       btn.setAttribute('aria-pressed', String(pick.targetId === p.id));
       btn.appendChild(createAvatar(p.avatarId));
-      btn.appendChild(el('span', p.nickname));
+      btn.appendChild(shortEl('span', p.nickname));
       btn.addEventListener('click', () => {
         state.pick.targetId = p.id;
         renderRound(state.room);
@@ -718,17 +820,6 @@ function phaseMs(timeline, name) {
   return (timeline.phases[i].until - from) * timeline.total;
 }
 
-function replayTimeline(revealMs) {
-  const start = REVEAL_PHASES.find((p) => p.name === 'count1').until;
-  return {
-    total: revealMs * (1 - start) * REPLAY_SPEED,
-    phases: REVEAL_PHASES.filter((p) => !p.name.startsWith('count')).map((p) => ({
-      name: p.name,
-      until: (p.until - start) / (1 - start),
-    })),
-  };
-}
-
 function phaseReached(name) {
   return PHASE_ORDER.indexOf(state.reveal.phase) >= PHASE_ORDER.indexOf(name);
 }
@@ -736,7 +827,6 @@ function phaseReached(name) {
 function stopReveal() {
   clearInterval(state.reveal.timer);
   state.reveal.timer = null;
-  state.reveal.replaying = false;
 }
 
 // 단계가 바뀔 때마다 다시 그리고 효과를 낸다. 끝나면(done) 멈춘다.
@@ -752,19 +842,6 @@ function runTimeline(timeline, startedAt) {
     render();
     onPhaseEnter(phase, state.room, timeline);
   }, 30);
-}
-
-// '느리게 다시 보기' (내 화면에서만). 카운트다운 없이 기술 공개부터 느리게 다시 재생한다.
-// 진행에는 영향이 없고, 호스트가 다음으로 넘어가면 바로 멈춘다.
-function startReplay() {
-  const room = state.room;
-  if (!room || room.status !== 'revealing' || state.reveal.phase !== 'done') return;
-  stopReveal();
-  $('arena-fx').replaceChildren();
-  runTimeline(replayTimeline(room.revealMs), performance.now());
-  state.reveal.replaying = true;
-  render();
-  onPhaseEnter(state.reveal.phase, room, state.reveal.timeline);
 }
 
 // 서버가 보낸 경과 시간 기준으로 재생해, 모든 기기가 같은 순서·시간으로 본다.
@@ -800,7 +877,7 @@ function onPhaseEnter(phase, room, timeline) {
   }
   if (phase === 'impact') {
     const impact = myImpact(result, room.you);
-    if (impact && !state.reveal.replaying) vibrate(impact); // 다시 보기 때는 진동하지 않는다
+    if (impact) vibrate(impact);
     if (genki) Sound.play('genkiBoom');
     else if (result.attacks.some((a) => a.outcome === 'hit')) Sound.play('hit');
     else if (result.attacks.length) Sound.play('block');
@@ -961,23 +1038,30 @@ function actionText(action) {
   return `${nameOf(action.playerId)}: ${action.skill}${target}`;
 }
 
+// 맞은 카드에 대표로 보여 줄 결과 (가장 중요한 것 하나)
+const IMPACT_PRIORITY = ['hit', 'absorbed', 'clash', 'dodged', 'blocked', 'overpowered', 'no_effect'];
+
 function renderArena(room) {
   const result = room.lastResult;
   const cards = $('arena-cards');
   cards.replaceChildren();
   const players = room.players.filter((p) => result.actions.some((a) => a.playerId === p.id));
-  cards.style.setProperty('--cols', String(Math.min(4, Math.max(2, Math.ceil(Math.sqrt(players.length * 1.5))))));
   const showSkills = phaseReached('skills');
   const showImpact = phaseReached('impact');
   const showOuts = phaseReached('outs');
+  const compact = players.length >= ARENA_COMPACT_FROM;
 
   for (const p of players) {
     const action = result.actions.find((a) => a.playerId === p.id);
     const card = el('div', undefined, 'arena-card');
     card.dataset.player = p.id;
+    if (p.id === room.you) card.classList.add('is-me');
     if (showSkills && action.skill === ULTIMATE) card.classList.add('is-genki-caster');
-    card.appendChild(chatAnchor(createAvatar(p.avatarId), p.id));
-    card.appendChild(el('span', p.nickname, 'player-name'));
+    const face = el('div', undefined, 'arena-face');
+    face.appendChild(chatAnchor(createAvatar(p.avatarId), p.id));
+    card.appendChild(face);
+    if (p.id === room.you) face.appendChild(el('span', '나', 'me-tag'));
+    card.appendChild(shortEl('span', p.nickname, 'player-name'));
 
     const bubble = el('span', undefined, 'reveal-bubble');
     if (showSkills) {
@@ -990,35 +1074,106 @@ function renderArena(room) {
       bubble.classList.add('is-hidden');
     }
     card.appendChild(bubble);
-    if (showSkills && action.targetId) card.appendChild(el('span', `→ ${nameOf(action.targetId)}`, 'reveal-target'));
+    const target = showSkills && action.targetId ? `→ ${nameOf(action.targetId)}` : '';
 
+    let from = '';
     if (showImpact) {
       const incoming = result.attacks.filter((a) => a.targetId === p.id);
       if (incoming.length) {
+        const genki = incoming.find((a) => a.skill === ULTIMATE);
+        const main = genki || [...incoming].sort((a, b) => IMPACT_PRIORITY.indexOf(a.outcome) - IMPACT_PRIORITY.indexOf(b.outcome))[0];
         const impacts = el('div', undefined, 'impact-list');
-        for (const atk of incoming) {
-          if (atk.skill === ULTIMATE) {
-            impacts.appendChild(el('span', '🌕 원기옥', 'impact impact-hit impact-genki'));
-          } else {
-            impacts.appendChild(el('span', IMPACT_LABEL[atk.outcome], `impact impact-${atk.outcome}`));
-            // 누가 무엇으로 노렸는지
-            impacts.appendChild(el('span', `← ${nameOf(atk.attackerId)}의 ${atk.skill}`, 'impact-from'));
-          }
-        }
-        card.appendChild(impacts);
+        impacts.appendChild(genki
+          ? el('span', '🌕 원기옥', 'impact impact-hit impact-genki')
+          : el('span', IMPACT_LABEL[main.outcome], `impact impact-${main.outcome}`));
+        face.appendChild(impacts);
+        // 누가 무엇으로 노렸는지 (여럿이면 대표 하나와 나머지 수)
+        if (!genki) from = `← ${nameOf(main.attackerId)}의 ${main.skill}${incoming.length > 1 ? ` 외 ${incoming.length - 1}` : ''}`;
         if (state.reveal.phase === 'impact') {
           if (incoming.some((a) => a.outcome === 'hit')) card.classList.add('is-hit');
           else if (incoming.some((a) => a.outcome === 'dodged')) card.classList.add('is-dodge');
         }
       }
     }
+    // 아래 두 줄: 내가 노린 사람(→), 나를 노린 사람(←). 빈 줄은 뒤로 보내고, 자리는 늘 두 줄을 잡아
+    // 단계가 바뀌어도 카드 크기·위치가 흔들리지 않게 한다.
+    // 7~8명(작은 카드)은 한 줄만: 공격받았으면 ←, 아니면 → (내가 쏜 곳은 화살표로도 보인다)
+    const lines = [];
+    if (target && !(compact && from)) lines.push(shortEl('span', target, 'reveal-target'));
+    if (from) lines.push(shortEl('span', from, 'impact-from'));
+    while (lines.length < (compact ? 1 : 2)) lines.push(el('span', '', 'arena-line-empty'));
+    for (const line of lines) card.appendChild(line);
     if (showOuts && result.eliminated.includes(p.id)) {
       card.classList.add('is-out');
-      card.appendChild(el('span', 'OUT', 'out-stamp'));
+      face.appendChild(el('span', 'OUT', 'out-stamp'));
     }
     cards.appendChild(card);
   }
+  layoutArena(cards, players, room.you);
   drawArrows(showImpact ? result : null);
+}
+
+// ---------- 정다각형 배치 ----------
+// 참가자를 무대 가운데를 중심으로 한 정다각형 꼭짓점에 둔다 (2명은 위아래, 3명 삼각형, 4명 마름모, 5명 오각형 …).
+// 그래서 어느 두 사람 사이의 화살표도 다른 카드를 가로지르지 않는다.
+// 보는 사람이 참가자면 자기가 맨 아래, 나머지는 입장 순서대로 시계 방향. 관전자에게는 첫 번째 사람이 맨 위.
+// 휴대폰 세로 화면에서는 카드가 겹치지 않을 만큼 위아래로 늘린 타원 위에 놓는다.
+// DOM 순서는 입장 순서 그대로라 화면 읽기 순서는 바뀌지 않는다.
+// 카드 너비 (높이는 그려진 카드를 재서 정한다. 줄 수가 늘 같아 단계마다 같은 값이 나온다.)
+const ARENA_CARD_W = { normal: 88, compact: 70 };
+const ARENA_COMPACT_FROM = 7; // 이 인원부터 작은 카드
+const ARENA_GAP = 6;
+
+function polygonPoints(n, offset, base) {
+  return Array.from({ length: n }, (_, k) => {
+    const angle = base + ((k + offset) / n) * 2 * Math.PI;
+    return { x: -Math.sin(angle), y: Math.cos(angle) };
+  });
+}
+
+// 카드끼리 겹치지 않는 가장 작은 세로 반지름
+function minRadiusY(points, rx, w, h) {
+  const fits = (ry) => points.every((p, i) => points.every((q, j) => j <= i
+    || Math.abs((p.x - q.x) * rx) >= w + ARENA_GAP
+    || Math.abs((p.y - q.y) * ry) >= h + ARENA_GAP));
+  let ry = 0;
+  while (!fits(ry) && ry < 1200) ry += 4;
+  return ry;
+}
+
+function arenaLayout(n, width, viewerSeat, size) {
+  const rx = Math.max(0, (width - size.w) / 2);
+  const base = viewerSeat ? 0 : Math.PI; // 0: 맨 아래부터, π: 맨 위부터
+  // 꼭짓점이 바로 아래(위)에 오는 배치와 반 칸 돌린 배치 중, 너무 길어지지 않는 쪽
+  const options = [0, 0.5].map((offset) => {
+    const points = polygonPoints(n, offset, base);
+    const ry = Math.max(minRadiusY(points, rx, size.w, size.h), Math.min(rx * 0.85, 200), n === 2 ? size.h : 0);
+    return { points, ry };
+  });
+  const pick = options[0].ry > options[1].ry * 1.2 ? options[1] : options[0];
+  return { ...pick, rx };
+}
+
+function layoutArena(cards, players, viewerId) {
+  const n = players.length;
+  if (!n) return;
+  const width = cards.clientWidth || Math.min(520, window.innerWidth - 56);
+  const me = players.findIndex((p) => p.id === viewerId);
+  const compact = n >= ARENA_COMPACT_FROM;
+  cards.classList.toggle('is-compact', compact);
+  const list = [...cards.children];
+  const w = compact ? ARENA_CARD_W.compact : ARENA_CARD_W.normal;
+  for (const card of list) card.style.width = `${w}px`;
+  const size = { w, h: Math.max(...list.map((c) => c.offsetHeight)) };
+  const { points, rx, ry } = arenaLayout(n, width, me >= 0, size);
+  cards.style.height = `${Math.round(2 * ry + size.h)}px`;
+  list.forEach((card, i) => {
+    const seat = (i - Math.max(me, 0) + n) % n;
+    const pt = points[seat];
+    card.style.height = `${size.h}px`;
+    card.style.left = `${Math.round(width / 2 + pt.x * rx - size.w / 2)}px`;
+    card.style.top = `${Math.round(ry + pt.y * ry)}px`;
+  });
 }
 
 // ---------- 공격 화살표 (명중 단계부터 끝까지 남는다) ----------
@@ -1040,7 +1195,7 @@ function svg(name, attrs) {
 }
 
 // 화살표는 카드 뒤에 그려 이름·표시 글자를 가리지 않는다 (캐릭터 그림이 선 끝을 덮음).
-// 공격한 사람 → 대상으로 휘어진 화살표. 바로 옆 카드를 가로지르지 않게 휘고, 서로 쏜 두 화살표는 반대쪽으로 휜다.
+// 공격한 사람 카드 테두리 → 대상 카드 테두리로 살짝 휜 화살표. 서로 쏜 두 화살표는 반대쪽으로 휜다.
 // 서로를 겨눠 상쇄된 공격은 곧은 선 하나와 가운데 ⚡로 그린다. 결과 아이콘을 화살표 위에 붙인다 (색만으로 구분하지 않음).
 function drawArrows(result) {
   const layer = $('arena-lines');
@@ -1048,17 +1203,18 @@ function drawArrows(result) {
   if (!result) return;
   const box = $('arena').getBoundingClientRect();
   layer.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
-  const R = 32; // 캐릭터 반지름 + 여백
   const drawnClash = new Set();
   for (const atk of result.attacks) {
     if (atk.skill === ULTIMATE) continue; // 원기옥은 무대 전체 연출과 카드 표시로 보여 준다
-    const a = cardCenter(atk.attackerId);
-    const b = cardCenter(atk.targetId);
-    if (!a || !b) continue;
+    const ra = cardRect(atk.attackerId);
+    const rb = cardRect(atk.targetId);
+    if (!ra || !rb) continue;
+    const a = { x: ra.cx, y: ra.cy };
+    const b = { x: rb.cx, y: rb.cy };
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     const len = Math.hypot(dx, dy);
-    if (len < R * 2) continue;
+    if (len < 10) continue;
     const ux = dx / len;
     const uy = dy / len;
     const color = ARROW_COLOR[atk.outcome] || 'var(--text)';
@@ -1067,23 +1223,24 @@ function drawArrows(result) {
       const pair = [atk.attackerId, atk.targetId].sort().join('|');
       if (drawnClash.has(pair)) continue;
       drawnClash.add(pair);
-      g.appendChild(svg('line', { x1: a.x + ux * R, y1: a.y + uy * R, x2: b.x - ux * R, y2: b.y - uy * R, stroke: color }));
+      const s0 = edgePoint(ra, ux, uy);
+      const e0 = edgePoint(rb, -ux, -uy);
+      g.appendChild(svg('line', { x1: s0.x, y1: s0.y, x2: e0.x, y2: e0.y, stroke: color }));
       appendArrowLabel(g, (a.x + b.x) / 2, (a.y + b.y) / 2, '⚡', color);
       layer.appendChild(g);
       continue;
     }
     // 진행 방향의 왼쪽으로 휜다. 서로 쏜 화살표는 방향이 반대라 자연히 반대쪽으로 갈라진다.
-    const bend = Math.min(60, len * 0.22);
+    const bend = Math.min(28, len * 0.12);
     const cx = (a.x + b.x) / 2 + uy * bend;
     const cy = (a.y + b.y) / 2 - ux * bend;
-    const sx = a.x + ux * R;
-    const sy = a.y + uy * R;
-    // 끝점: 대상 쪽에서 곡선의 접선 방향으로 R만큼 물러난 곳
+    // 시작·끝: 카드 테두리에서 (카드가 선을 가리지 않게). 곡선의 접선 방향으로 잡는다.
+    const so = Math.hypot(cx - a.x, cy - a.y) || 1;
+    const { x: sx, y: sy } = edgePoint(ra, (cx - a.x) / so, (cy - a.y) / so);
     const tx = b.x - cx;
     const ty = b.y - cy;
     const tl = Math.hypot(tx, ty) || 1;
-    const ex = b.x - (tx / tl) * R;
-    const ey = b.y - (ty / tl) * R;
+    const { x: ex, y: ey } = edgePoint(rb, -tx / tl, -ty / tl);
     g.appendChild(svg('path', { d: `M ${sx} ${sy} Q ${cx} ${cy} ${ex} ${ey}`, stroke: color }));
     // 화살촉
     const hx = tx / tl;
@@ -1100,6 +1257,22 @@ function drawArrows(result) {
     appendArrowLabel(g, lx, ly, IMPACT_LABEL[atk.outcome].split(' ')[0], color);
     layer.appendChild(g);
   }
+}
+
+// 무대 기준 카드 사각형과 가운데
+function cardRect(playerId) {
+  const card = $('arena-cards').querySelector(`[data-player="${playerId}"]`);
+  if (!card) return null;
+  const box = $('arena').getBoundingClientRect();
+  const r = card.getBoundingClientRect();
+  return { cx: r.left - box.left + r.width / 2, cy: r.top - box.top + r.height / 2, hw: r.width / 2, hh: r.height / 2 };
+}
+
+// 카드 가운데에서 (ux, uy) 방향으로 나갈 때 카드 테두리(+여백)와 만나는 점
+function edgePoint(rect, ux, uy) {
+  const gap = 4;
+  const t = Math.min(ux ? (rect.hw + gap) / Math.abs(ux) : Infinity, uy ? (rect.hh + gap) / Math.abs(uy) : Infinity);
+  return { x: rect.cx + ux * t, y: rect.cy + uy * t };
 }
 
 function appendArrowLabel(g, x, y, icon, color) {
@@ -1228,18 +1401,15 @@ function renderReveal(room) {
   else if (phase === 'skills') caption = casters.length ? `기술 공개! ${casters.map(nameOf).join(', ')}의 원기옥이 모인다…!` : '기술 공개!';
   else if (phase === 'attacks') caption = casters.length ? '원기옥 발사!!' : result.attacks.length ? '공격!' : '공격 없음';
   else if (phase === 'impact') caption = impactText(result, casters);
-  else if (phase === 'outs') caption = outText(result);
+  else if (phase === 'outs' || phase === 'done') caption = outText(result);
   $('reveal-caption').textContent = caption;
 
-  const done = phase === 'done';
-  // 다시 보는 중에도 요약·내 결과·다음 버튼은 그대로 둔다.
-  const settled = done || state.reveal.replaying;
+  // 연출이 끝나면 결과 화면은 진행자가 다음으로 넘길 때까지 그대로 떠 있다 (시간이 지나도 넘어가지 않는다).
+  const settled = phase === 'done';
+  // 라운드 요약은 화면에서 빼고 화면 낭독기용으로만 둔다 (F-20).
   $('reveal-summary').hidden = !settled;
   if (settled) renderSummary(result);
   renderMyResult(result, settled);
-  $('btn-replay').hidden = !settled;
-  $('btn-replay').disabled = state.reveal.replaying;
-  $('btn-replay').textContent = state.reveal.replaying ? '🔁 다시 보는 중…' : '🔁 느리게 다시 보기';
   $('reveal-title').textContent = `라운드 ${result.round} 결과`;
   $('btn-next').textContent = result.gameOver ? '🏆 최종 결과 보기' : '다음 라운드';
   $('btn-next').disabled = !settled;
@@ -1283,7 +1453,6 @@ function renderSummary(result) {
 }
 
 $('btn-next').addEventListener('click', () => emit('round:next'));
-$('btn-replay').addEventListener('click', startReplay);
 
 // ---------- 게임 종료 (S-07, F-27~F-28) ----------
 const MEDALS = { 1: '🥇', 2: '🥈', 3: '🥉' };
@@ -1355,7 +1524,10 @@ $('btn-to-lobby').addEventListener('click', () => emit('game:lobby'));
 // ---------- 채팅 (캐릭터 옆 말풍선) ----------
 // 보낸 말은 지금 화면에 보이는 그 사람의 캐릭터(대기실 목록, 상태창, 결과 무대, 순위) 옆에 잠깐 떠오른다.
 // 말풍선은 #chat-bubbles 고정 레이어에 두고, 화면이 다시 그려지거나 스크롤돼도 매 프레임 캐릭터 위치를 따라간다.
-const bubbles = new Map(); // 공개 ID → { el, until }
+// 말풍선은 캐릭터마다 하나만 (새 말이 오면 바꿔 끼운다), 화면 전체로는 MAX_BUBBLES개까지.
+// 관전자가 많아도 화면이 말풍선으로 덮이거나 폰이 느려지지 않게 한다.
+const MAX_BUBBLES = 10;
+const bubbles = new Map(); // 자리 키(캐릭터 공개 ID 또는 'float:'+보낸 사람) → { el, until, anchor }
 let bubbleFrame = null;
 
 function bubbleDuration(text) {
@@ -1414,7 +1586,7 @@ function layoutBubbles() {
       setTimeout(() => b.el.remove(), 300);
       continue;
     }
-    const r = findAnchor(id);
+    const r = b.anchor ? findAnchor(b.anchor) : null;
     b.el.classList.toggle('is-floating', !r);
     const w = b.el.offsetWidth;
     const h = b.el.offsetHeight;
@@ -1438,31 +1610,58 @@ function layoutBubbles() {
   if (bubbles.size) bubbleFrame = requestAnimationFrame(layoutBubbles);
 }
 
+// 관전자의 말은 같은 사업부 대표 캐릭터에, 아웃된 사람의 말은 자기(쓰러진) 캐릭터에 뜬다 (서버가 anchorId로 알려 준다).
+// 같은 사업부 참가자가 없으면 이름을 달고 위쪽에 뜬다.
 function showBubble(message) {
-  const old = bubbles.get(message.playerId);
-  if (old) old.el.remove();
+  const anchor = message.bot ? null : message.anchorId || null;
+  const key = anchor || `float:${message.playerId}`;
+  const old = bubbles.get(key);
+  if (old) {
+    old.el.remove();
+    bubbles.delete(key);
+  }
+  // 너무 많으면 가장 오래된 말풍선부터 지운다 (Map은 넣은 순서를 지킨다).
+  while (bubbles.size >= MAX_BUBBLES) {
+    const [oldestKey, oldest] = bubbles.entries().next().value;
+    oldest.el.remove();
+    bubbles.delete(oldestKey);
+  }
   const mine = Boolean(state.room) && message.playerId === state.room.you;
   const bubble = el('div', undefined, mine ? 'chat-bubble is-mine' : 'chat-bubble');
   if (message.bot) bubble.classList.add('is-bot');
   if (REACTIONS.includes(message.text)) bubble.classList.add('is-emoji');
   bubble.dataset.player = message.playerId;
-  bubble.appendChild(el('span', message.nickname, 'chat-bubble-name'));
+  if (anchor) bubble.dataset.anchor = anchor;
+  // 캐릭터 위에서는 짧은 이름 ("선강 관전1"), 위쪽에 떠 있을 때도 같은 이름
+  bubble.appendChild(el('span', message.bot ? message.nickname : shortName(message.nickname), 'chat-bubble-name'));
   bubble.appendChild(el('span', message.text, 'chat-bubble-text'));
   $('chat-bubbles').appendChild(bubble);
-  bubbles.set(message.playerId, { el: bubble, until: performance.now() + bubbleDuration(message.text) });
+  bubbles.set(key, { el: bubble, until: performance.now() + bubbleDuration(message.text), anchor });
   // 화면 낭독기에는 누가 무슨 말을 했는지 읽어 준다.
   $('chat-live').textContent = `${message.nickname}: ${message.text}`;
   if (!bubbleFrame) layoutBubbles();
 }
 
-// 방에 참가한 사람에게만 채팅 버튼을 보여준다.
-// 빠른 말 줄은 방에 참가해 있는 동안 화면 아래에 늘 떠 있다. 💬·✕로 숨기면 그 선택을 기억한다 (dbg.chatBar).
+// 채팅은 관전자와 아웃된 참가자만 할 수 있다 (서버 chat.canChat과 같은 규칙).
+// 이번 라운드에 아웃된 사람은 결과 공개 연출이 끝난 뒤부터 (결과를 미리 알리지 않게).
+function canChat(room) {
+  const self = room && room.players.find((p) => p.id === room.you);
+  if (!self || self.left) return false;
+  if (self.spectator) return true;
+  if (!self.playing || !self.inGame || self.alive) return false;
+  if (!['choosing', 'revealing', 'finished'].includes(room.status)) return false;
+  const justOut = room.status === 'revealing' && room.lastResult && room.lastResult.eliminated.includes(self.id);
+  return !(justOut && state.reveal.phase !== 'done');
+}
+
+// 채팅할 수 있는 사람에게만 💬 버튼과 빠른 말 줄을 보여 준다.
+// 빠른 말 줄은 화면 아래에 늘 떠 있다. 💬·✕로 숨기면 그 선택을 기억한다 (dbg.chatBar).
 function renderChatButton() {
-  const member = Boolean(state.room && state.room.you);
-  $('btn-chat').hidden = !member;
-  const open = member && readStorage('dbg.chatBar') !== 'off';
+  const allowed = canChat(state.room);
+  $('btn-chat').hidden = !allowed;
+  const open = allowed && readStorage('dbg.chatBar') !== 'off';
   applyChatOpen(open);
-  if (member) renderQuickChats();
+  if (allowed) renderQuickChats();
 }
 
 function applyChatOpen(open) {
@@ -1496,7 +1695,7 @@ socket.on('chat:message', ({ code, message } = {}) => {
 // ---------- 빠른 말 ----------
 // 채팅은 직접 입력 없이 빠른 말로만 한다. 누르면 바로 말풍선으로 보내진다.
 // 세 목록은 server/chat.js의 같은 이름 목록과 같아야 한다. 서버는 목록에 없는 말을 거부한다.
-// 게임 중 플레이어가 쓰는 빠른 말
+// 예전에 게임 중 플레이어가 쓰던 빠른 말. 이제 살아 있는 참가자는 채팅하지 않아 화면에는 나오지 않지만, 서버 목록과 맞춰 둔다.
 const QUICK_CHATS = [
   '🙅 쏘지 마세요!',
   '🛡️ 막을 거예요~',
@@ -1512,10 +1711,8 @@ const QUICK_CHATS = [
 
 // 아웃됐거나 관전 중일 때 보여 주는 빠른 말
 const SPECTATOR_CHATS = [
-  '👀 구경할게요',
-  '📣 힘내세요!',
-  '🍿 꿀잼이에요',
-  '😭 다음 판엔 꼭!',
+  '🙅 쏘지 마세요!',
+  '⏰ 빨리빨리!',
   '🎯 나이스 샷!',
   '😂 ㅋㅋㅋㅋ',
   '😱 헉!',
@@ -1548,21 +1745,19 @@ for (const emoji of REACTIONS) {
   $('chat-reactions').insertBefore(quickButton(emoji, 'chat-react-btn', `${REACTION_LABELS[emoji]} 반응 보내기`), $('btn-chat-close'));
 }
 
-// 게임 중에 아웃됐거나(F-26) 관전 중(F-05)이면 응원·구경 문구로 바꾼다.
-function isWatching(room) {
-  const self = room && room.players.find((p) => p.id === room.you);
-  if (!self || !self.playing) return false;
-  const inGame = room.status === 'choosing' || room.status === 'revealing';
-  return inGame && (!self.inGame || !self.alive);
-}
-
+// 채팅하는 사람은 관전자·아웃된 사람뿐이라 늘 응원·구경 문구를 보여 준다.
 function renderQuickChats() {
-  const watching = isWatching(state.room);
   const box = $('chat-quick');
-  if (box.dataset.set === (watching ? 'watch' : 'play')) return;
-  box.dataset.set = watching ? 'watch' : 'play';
-  box.setAttribute('aria-label', watching ? '관전용 빠른 말 (누르면 바로 보내요)' : '빠른 말 (누르면 바로 보내요)');
-  box.replaceChildren(...(watching ? SPECTATOR_CHATS : QUICK_CHATS).map((t) => quickButton(t, 'chat-quick-btn')));
+  const self = state.room && state.room.players.find((p) => p.id === state.room.you);
+  const division = self && self.division;
+  const key = `watch:${division || ''}`;
+  if (box.dataset.set === key) return;
+  box.dataset.set = key;
+  box.setAttribute('aria-label', '관전용 빠른 말 (누르면 바로 보내요)');
+  // 두 번째 자리에 내 사업부 응원 (server/chat.js의 cheerText와 같은 문구)
+  const phrases = [...SPECTATOR_CHATS];
+  if (division) phrases.splice(1, 0, `📣 ${division} 화이팅!`);
+  box.replaceChildren(...phrases.map((t) => quickButton(t, 'chat-quick-btn')));
   box.scrollLeft = 0;
 }
 

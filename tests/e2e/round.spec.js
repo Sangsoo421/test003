@@ -85,7 +85,7 @@ test.describe('F-15 공정성: 공개 전 선택 비공개', () => {
     await B.choose('순');
 
     // 상태 메시지에 실리는 ID는 공개 ID뿐이고, 브라우저의 비밀 값과 다르다.
-    const bId = await C.evaluate((name) => state.room.players.find((p) => p.nickname === name).id, '비이');
+    const bId = await C.evaluate((name) => state.room.players.find((p) => p.nickname === name).id, '압연사업부');
     expect(bId).toBe(B.pid);
     const bSecret = await B.evaluate(() => state.playerId);
     expect(bId).not.toBe(bSecret);
@@ -137,8 +137,8 @@ test.describe('F-16 ~ F-17 결과 확인과 강제 진행', () => {
     await A.click('#btn-force');
     const dialog = A.locator('#force-dialog');
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText('비이');
-    await expect(dialog).toContainText('씨이');
+    await expect(dialog).toContainText('압연사업부');
+    await expect(dialog).toContainText('정비기술센터');
     await expect(A.locator('#force-cancel')).toBeFocused();
     await A.click('#force-cancel');
     await expect(dialog).toBeHidden();
@@ -162,8 +162,8 @@ test.describe('F-06 재접속', () => {
     await B.reload();
     await B.waitScreen('screen-round');
     expect(await B.ki()).toBe(2);
-    await expect(B.locator('#choice-summary')).toContainText('선택 완료: 💥 파 → 에이');
-    await expect(B.locator('#status-list .is-me')).toContainText('비이');
+    await expect(B.locator('#choice-summary')).toContainText('선택 완료: 💥 파 → 선강사업부');
+    await expect(B.locator('#status-list .is-me')).toContainText('압연');
     await expect(B.locator('#status-list .is-me img')).toHaveAttribute('src', '/avatars/char-02.svg');
     await expect(A.locator('#status-list')).toContainText('✔ 선택 완료');
   });

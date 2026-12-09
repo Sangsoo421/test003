@@ -81,8 +81,8 @@ test('원기옥 연출: 금빛 무대·구체·충격 표시가 나오고, 움�
 });
 
 // ---------- 채팅 (캐릭터 옆 말풍선) ----------
-/** viewer 화면에서 speaker의 말풍선이 speaker 캐릭터 바로 위(또는 아래)에 붙어 있는지 */
-async function bubbleNextToAvatar(viewer, speaker, scope) {
+/** viewer 화면에서 speaker가 보낸 말풍선이 anchor 캐릭터 바로 위(또는 아래)에 붙어 있는지 */
+async function bubbleNextToAvatar(viewer, speaker, scope, anchor = speaker) {
   const bubble = viewer.locator(`.chat-bubble[data-player="${speaker.pid}"]`);
   await expect(bubble).toBeVisible();
   await expect(bubble).not.toHaveClass(/is-floating/);
@@ -90,7 +90,7 @@ async function bubbleNextToAvatar(viewer, speaker, scope) {
   await bubble.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   await viewer.waitForTimeout(100); // 다음 프레임에 위치가 정해진다
   const b = await bubble.boundingBox();
-  const a = await viewer.locator(`${scope} [data-chat-anchor="${speaker.pid}"]`).first().boundingBox();
+  const a = await viewer.locator(`${scope} [data-chat-anchor="${anchor.pid}"]`).first().boundingBox();
   const centerX = a.x + a.width / 2;
   expect(centerX, '말풍선이 캐릭터와 가로로 겹침').toBeGreaterThanOrEqual(b.x - 1);
   expect(centerX).toBeLessThanOrEqual(b.x + b.width + 1);
@@ -99,66 +99,114 @@ async function bubbleNextToAvatar(viewer, speaker, scope) {
   expect(Math.min(Math.abs(gapAbove - 12), Math.abs(gapBelow - 12)), '캐릭터 바로 위나 아래').toBeLessThan(3);
 }
 
-test('@smoke 채팅: 보낸 말이 모두의 화면에서 내 캐릭터 옆 말풍선으로 떴다가 사라짐', async ({ game }) => {
-  const { host: A, players } = await game.lobby(3);
+test('@smoke 채팅: 관전자의 말은 같은 사업부 대표 캐릭터에, 아웃된 사람의 말은 쓰러진 자기 캐릭터에 말풍선으로', async ({ game }) => {
+  const { host: A, players, code } = await game.lobby(3);
   const [, B, C] = players;
-  // 빠른 말 줄은 방에 들어오면 처음부터 화면 아래에 떠 있다
-  await expect(A.locator('#btn-chat')).toBeVisible();
-  await expect(A.locator('#chat-bar')).toBeVisible();
-  await expect(A.locator('#btn-chat')).toHaveAttribute('aria-expanded', 'true');
-  // 직접 입력칸은 없고 빠른 말만 있다
-  await expect(A.locator('#input-chat')).toHaveCount(0);
-  await A.locator('.chat-quick-btn', { hasText: '쏘지 마세요' }).click();
-  // 모두의 화면(보낸 사람 포함)에서 A 캐릭터 옆에
-  for (const p of players) await bubbleNextToAvatar(p, A, '#lobby-players');
-  await expect(B.locator(`.chat-bubble[data-player="${A.pid}"] .chat-bubble-text`)).toHaveText('🙅 쏘지 마세요!');
-  await expect(A.locator('.chat-bubble.is-mine')).toHaveCount(1);
-  await expect(B.locator('.chat-bubble.is-mine')).toHaveCount(0);
+  // 살아서 겨루는 참가자는 채팅하지 않는다
+  for (const p of players) {
+    await expect(p.locator('#btn-chat')).toBeHidden();
+    await expect(p.locator('#chat-bar')).toBeHidden();
+  }
+  expect((await A.emitAck('chat:send', { text: '👍' })).ok).toBe(false);
+  // 관전자: B와 같은 사업부를 고르면 B 캐릭터 옆에 말풍선
+  const W = await game.player('관전');
+  await W.watch(code, B.nickname);
+  await expect(W.locator('#btn-chat')).toBeVisible();
+  await expect(W.locator('#chat-bar')).toBeVisible();
+  await expect(W.locator('#btn-chat')).toHaveAttribute('aria-expanded', 'true');
+  await expect(W.locator('#input-chat')).toHaveCount(0); // 직접 입력칸은 없다
+  await W.locator('.chat-quick-btn', { hasText: '화이팅' }).click();
+  for (const p of players) await bubbleNextToAvatar(p, W, '#lobby-players', B);
+  await expect(A.locator(`.chat-bubble[data-player="${W.pid}"]`)).toHaveAttribute('data-anchor', B.pid);
+  await expect(A.locator(`.chat-bubble[data-player="${W.pid}"] .chat-bubble-text`)).toHaveText('📣 압연사업부 화이팅!');
+  await expect(A.locator(`.chat-bubble[data-player="${W.pid}"] .chat-bubble-name`)).toHaveText('압연 관전1');
+  await expect(W.locator('.chat-bubble.is-mine')).toHaveCount(1);
+  await expect(A.locator('.chat-bubble.is-mine')).toHaveCount(0);
   // 말풍선은 누르기를 막지 않는다
-  expect(await B.locator('#chat-bubbles').evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
-  const overflow = await B.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(await A.locator('#chat-bubbles').evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
+  const overflow = await W.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
-  await B.screenshot({ path: path.join(SHOT_DIR, `chat-lobby-${test.info().project.name}.png`) });
+  await A.screenshot({ path: path.join(SHOT_DIR, `chat-lobby-${test.info().project.name}.png`) });
   // 몇 초 뒤 사라진다
-  await expect(B.locator('.chat-bubble')).toHaveCount(0, { timeout: 12_000 });
+  await expect(A.locator('.chat-bubble')).toHaveCount(0, { timeout: 12_000 });
 
-  // 입력줄이 열려 있어도 시작 버튼은 그 위로 올라와 누를 수 있다
+  const everyone = [...players, W];
   await game.start(players);
-  // 게임 중: 상태창의 캐릭터 옆
-  await C.locator('.chat-quick-btn', { hasText: '파 간다' }).click();
-  await bubbleNextToAvatar(B, C, '#status-panel');
-  await B.screenshot({ path: path.join(SHOT_DIR, `chat-round-${test.info().project.name}.png`) });
-  // 같은 사람이 다시 말하면 말풍선이 바뀐다 (쌓이지 않음)
-  await C.locator('.chat-quick-btn', { hasText: 'ㅋㅋㅋㅋ' }).click();
-  await expect(B.locator(`.chat-bubble[data-player="${C.pid}"]`)).toHaveCount(1);
-  await expect(B.locator(`.chat-bubble[data-player="${C.pid}"]`)).toContainText('😂 ㅋㅋㅋㅋ');
+  await W.waitScreen('screen-round');
+  // 게임 중: 상태창의 B 캐릭터 옆
+  await W.locator('.chat-quick-btn', { hasText: '빨리빨리' }).click();
+  await bubbleNextToAvatar(A, W, '#status-panel', B);
+  await A.screenshot({ path: path.join(SHOT_DIR, `chat-round-${test.info().project.name}.png`) });
+  // 같은 캐릭터에 새 말이 오면 바뀐다 (쌓이지 않음)
+  await W.locator('.chat-quick-btn', { hasText: 'ㅋㅋㅋㅋ' }).click();
+  await expect(A.locator(`.chat-bubble[data-anchor="${B.pid}"]`)).toHaveCount(1);
+  await expect(A.locator(`.chat-bubble[data-anchor="${B.pid}"]`)).toContainText('😂 ㅋㅋㅋㅋ');
+
+  // C가 아웃된다. 결과 연출이 끝나기 전에는 아직 채팅 줄이 없다가, 끝나면 생긴다.
+  await A.choose('파', C);
+  await B.choose('아');
+  await C.choose('아');
+  await A.click('#btn-reveal');
+  await C.waitForFunction(() => state.room.status === 'revealing', null, { polling: 30 });
+  expect(await C.evaluate(() => state.reveal.phase === 'done' || document.getElementById('chat-bar').hidden)).toBe(true);
+  await Promise.all(everyone.map((p) => p.waitSummary()));
+  await expect(C.locator('#chat-bar')).toBeVisible();
+  await expect(A.locator('#chat-bar')).toBeHidden();
+  await C.locator('.chat-quick-btn', { hasText: '굿 게임' }).click();
+  // 쓰러진 C 캐릭터(결과 화면) 옆에
+  await bubbleNextToAvatar(B, C, '#arena-cards');
+  await expect(B.locator(`.chat-bubble[data-player="${C.pid}"]`)).toHaveAttribute('data-anchor', C.pid);
+  await B.screenshot({ path: path.join(SHOT_DIR, `chat-out-${test.info().project.name}.png`) });
   // 캐릭터가 안 보이는 화면(룰 안내)에서는 이름을 붙여 띄운다
   await B.click('#btn-rules');
   await expect(B.locator(`.chat-bubble[data-player="${C.pid}"]`)).toHaveClass(/is-floating/);
   await expect(B.locator(`.chat-bubble[data-player="${C.pid}"] .chat-bubble-name`)).toBeVisible();
   // 숨기면 새로고침해도 숨긴 채로, 💬로 다시 연다
-  await C.click('#btn-chat-close');
-  await expect(C.locator('#chat-bar')).toBeHidden();
-  await C.reload();
-  await C.waitScreen('screen-round');
-  await expect(C.locator('#chat-bar')).toBeHidden();
-  await C.click('#btn-chat');
-  await expect(C.locator('#chat-bar')).toBeVisible();
+  await W.click('#btn-chat-close');
+  await expect(W.locator('#chat-bar')).toBeHidden();
+  await W.reload();
+  await W.waitScreen('screen-reveal');
+  await expect(W.locator('#chat-bar')).toBeHidden();
+  await W.click('#btn-chat');
+  await expect(W.locator('#chat-bar')).toBeVisible();
 });
 
-test('채팅: 서버는 빠른 말이 아닌 말(직접 입력·HTML·빈 값), 방 밖 사람, 도배를 거부', async ({ game }) => {
+test('채팅: 같은 사업부 참가자가 없는 관전자는 이름을 달고 위쪽에, 화면 말풍선은 10개까지', async ({ game }) => {
+  const { players, code } = await game.lobby(2);
+  const [A] = players;
+  const W = await game.player('직속관전');
+  await W.watch(code, '본부직속(실)');
+  await W.locator('.chat-react-btn', { hasText: '👏' }).click();
+  const bubble = A.locator(`.chat-bubble[data-player="${W.pid}"]`);
+  await expect(bubble).toHaveClass(/is-floating/);
+  await expect(bubble.locator('.chat-bubble-name')).toHaveText('직속 관전1');
+  // 말풍선이 한꺼번에 많이 와도 화면에는 10개까지만 (오래된 것부터 지움)
+  const count = await A.evaluate(() => {
+    for (let i = 0; i < 25; i++) showBubble({ id: 1000 + i, playerId: `px${i}`, anchorId: null, nickname: `관전${i}`, text: '👍' });
+    return document.querySelectorAll('#chat-bubbles .chat-bubble').length;
+  });
+  expect(count).toBe(10);
+});
+
+test('채팅: 서버는 빠른 말이 아닌 말(직접 입력·HTML·빈 값), 살아 있는 참가자, 방 밖 사람, 도배를 거부', async ({ game }) => {
   const { host: A, code } = await game.lobby(2);
-  expect((await A.emitAck('chat:send', { text: '   ' })).ok).toBe(false);
-  expect((await A.emitAck('chat:send', { text: '​' })).ok).toBe(false);
-  expect((await A.emitAck('chat:send', { text: 'x'.repeat(101) })).ok).toBe(false);
-  expect((await A.emitAck('chat:send', { text: { toString: 'x' } })).ok).toBe(false);
-  expect((await A.emitAck('chat:send', { text: '안녕 <b>모두</b>' })).ok).toBe(false);
-  expect((await A.emitAck('chat:send', { text: '직접 쓴 말' })).ok).toBe(false);
+  const W = await game.player('관전');
+  await W.watch(code, A.nickname);
+  expect((await W.emitAck('chat:send', { text: '   ' })).ok).toBe(false);
+  expect((await W.emitAck('chat:send', { text: '​' })).ok).toBe(false);
+  expect((await W.emitAck('chat:send', { text: 'x'.repeat(101) })).ok).toBe(false);
+  expect((await W.emitAck('chat:send', { text: { toString: 'x' } })).ok).toBe(false);
+  expect((await W.emitAck('chat:send', { text: '안녕 <b>모두</b>' })).ok).toBe(false);
+  expect((await W.emitAck('chat:send', { text: '직접 쓴 말' })).ok).toBe(false);
+  // 살아 있는 참가자는 목록에 있는 말이라도 거부
+  const alive = await A.emitAck('chat:send', { text: '😱 헉!' });
+  expect(alive.ok).toBe(false);
+  expect(alive.error).toContain('관전자와 아웃된');
   // 3초에 2개까지
-  for (let i = 0; i < 2; i++) expect((await A.emitAck('chat:send', { text: '😱 헉!' })).ok).toBe(true);
-  expect((await A.emitAck('chat:send', { text: '👍' })).ok).toBe(false);
-  await A.waitForTimeout(3100);
-  expect((await A.emitAck('chat:send', { text: '👍' })).ok).toBe(true);
+  for (let i = 0; i < 2; i++) expect((await W.emitAck('chat:send', { text: '😱 헉!' })).ok).toBe(true);
+  expect((await W.emitAck('chat:send', { text: '👍' })).ok).toBe(false);
+  await W.waitForTimeout(3100);
+  expect((await W.emitAck('chat:send', { text: '👍' })).ok).toBe(true);
 
   // 입장 화면에만 있는 사람(참가 전)은 채팅을 보내지도 받지도 못한다.
   const outsider = await game.player('밖');

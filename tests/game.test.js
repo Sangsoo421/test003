@@ -349,7 +349,7 @@ const chat = require('../server/chat');
 
 test('채팅: 빠른 말에 번호를 붙여 보내고, 방에 보관하지 않음', () => {
   const room = rooms.createRoom('chat-secret-1');
-  const { player } = rooms.addPlayer(room, { secret: 's1', nickname: '하나', avatarId: 'char-01' });
+  const { player } = rooms.addPlayer(room, { secret: 's1', nickname: '하나', playing: false, spectator: true });
   const r1 = chat.addMessage(room, player, '  🎯 나이스 샷!  ', 1000);
   assert.equal(r1.message.text, '🎯 나이스 샷!');
   assert.equal(r1.message.playerId, player.id);
@@ -364,7 +364,7 @@ test('채팅: 빠른 말에 번호를 붙여 보내고, 방에 보관하지 않�
 
 test('채팅: 직접 입력한 말·빈 값·문자열 아님은 거부 (빠른 말만 허용)', () => {
   const room = rooms.createRoom('chat-secret-2');
-  const { player } = rooms.addPlayer(room, { secret: 's1', nickname: '하나', avatarId: 'char-01' });
+  const { player } = rooms.addPlayer(room, { secret: 's1', nickname: '하나', playing: false, spectator: true });
   for (const bad of ['', '   ', '안녕', '😏 각오해!', '🎯 나이스 샷!!', '\u200b🎯 나이스 샷!', null, 42, { text: 'x' }, ['🤝 굿 게임!'], 'x'.repeat(101)]) {
     assert.ok(chat.addMessage(room, player, bad, 0).error, JSON.stringify(bad));
   }
@@ -387,12 +387,14 @@ test('채팅: 3초에 2개까지만 보낼 수 있음, 관전 문구·이모지�
   assert.equal(chat.RATE_MAX, 2);
   assert.equal(chat.RATE_WINDOW_MS, 3000);
   const room = rooms.createRoom('chat-secret-3');
-  const { player } = rooms.addPlayer(room, { secret: 's1', nickname: '하나', avatarId: 'char-01' });
+  const { player } = rooms.addPlayer(room, { secret: 's1', nickname: '하나', playing: false, spectator: true });
   const text = chat.QUICK_CHATS[0];
   for (let i = 0; i < chat.RATE_MAX; i++) assert.ok(chat.addMessage(room, player, text, 1000 + i).message);
   assert.ok(chat.addMessage(room, player, text, 1010).error);
   assert.ok(chat.addMessage(room, player, text, 1000 + chat.RATE_WINDOW_MS + 10).message);
-  assert.ok(chat.addMessage(room, player, '👀 구경할게요', 9000).message);
+  assert.ok(chat.addMessage(room, player, '👀 구경할게요', 9000).error); // 지운 문구
+  assert.ok(chat.addMessage(room, player, '📣 힘내세요!', 9000).error); // 지운 문구
+  assert.ok(chat.addMessage(room, player, '⏰ 빨리빨리!', 9000).message);
   assert.ok(chat.addMessage(room, player, '👏', 9001).message);
   assert.ok(chat.addMessage(room, player, '🤬', 20000).error); // 목록에 없는 이모지
 });
