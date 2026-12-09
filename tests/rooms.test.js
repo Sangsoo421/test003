@@ -17,6 +17,11 @@ test('사업부 목록: 8개, 서버와 화면(app.js)이 같음', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
   const block = src.match(/const DIVISIONS = \[([\s\S]*?)\];/)[1];
   assert.deepEqual([...block.matchAll(/'([^']+)'/g)].map((m) => m[1]), [...D]);
+  // 카드용 두 글자 이름이 모든 사업부에 있음
+  const short = src.match(/const DIVISION_SHORT = \{([\s\S]*?)\};/)[1];
+  const pairs = [...short.matchAll(/'([^']+)': '([^']+)'/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(pairs.map((x) => x[0]), [...D]);
+  assert.deepEqual(pairs.map((x) => x[1]), ['선강', '압연', '정비', '품질', '인천', '포항', '노무', '직속']);
 });
 
 test('참가자: 이름은 고른 사업부, 사업부마다 한 명, 목록에 없는 사업부·빈 값은 거부', () => {

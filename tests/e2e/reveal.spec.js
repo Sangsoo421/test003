@@ -73,7 +73,7 @@ test.describe('F-18 ~ F-21 결과 공개 (실제 시간 설정 서버)', () => {
     await B.waitForFunction(() => state.reveal.phase === 'count1', null, { polling: 30 });
     await expect(B.locator('.countdown')).toHaveText('1');
     await expect(B.locator('.reveal-bubble[data-skill="파"]')).toBeVisible();
-    await expect(B.locator('.reveal-target')).toHaveText('→ 압연사업부');
+    await expect(B.locator('.reveal-target')).toHaveText('→ 압연');
     await A.waitForFunction(() => state.reveal.phase === 'attacks', null, { polling: 30 });
     await expect(A.locator('#arena-fx .projectile')).toHaveCount(1);
     await expect(B.locator('.impact-hit')).toContainText('명중');
@@ -125,7 +125,7 @@ test.describe('F-22 ~ F-26 상태창', () => {
         window.__seen = null;
         const list = document.getElementById('status-list');
         new MutationObserver(() => {
-          const item = [...list.querySelectorAll('.status-item')].find((li) => li.textContent.includes('압연사업부'));
+          const item = [...list.querySelectorAll('.status-item')].find((li) => li.textContent.includes('압연'));
           if (item && item.textContent.includes('✔ 선택 완료') && window.__seen === null) window.__seen = Date.now();
         }).observe(list, { childList: true, subtree: true, characterData: true });
       });

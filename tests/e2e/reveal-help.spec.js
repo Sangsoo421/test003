@@ -17,7 +17,7 @@ test('@smoke 내 결과 한 줄: 맞은 사람·맞힌 사람·막은 사람·�
   await expect(D.locator('#my-result-details')).toContainText("정비기술센터님의 '파'를 막았어요");
 
   // 맞은 카드에 누가 무엇으로 쐈는지, 화살표는 공격 수만큼 결과 아이콘과 함께
-  await expect(B.locator(`#arena-cards [data-player="${B.pid}"] .impact-from`)).toHaveText('← 선강사업부의 파');
+  await expect(B.locator(`#arena-cards [data-player="${B.pid}"] .impact-from`)).toHaveText('← 선강의 파');
   await expect(B.locator('#arena-lines .arrow')).toHaveCount(2);
   await expect(B.locator('#arena-lines .arrow-hit .arrow-icon')).toHaveText('💥');
   await expect(B.locator('#arena-lines .arrow-blocked .arrow-icon')).toHaveText('🛡️');

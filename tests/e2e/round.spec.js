@@ -163,7 +163,7 @@ test.describe('F-06 재접속', () => {
     await B.waitScreen('screen-round');
     expect(await B.ki()).toBe(2);
     await expect(B.locator('#choice-summary')).toContainText('선택 완료: 💥 파 → 선강사업부');
-    await expect(B.locator('#status-list .is-me')).toContainText('압연사업부');
+    await expect(B.locator('#status-list .is-me')).toContainText('압연');
     await expect(B.locator('#status-list .is-me img')).toHaveAttribute('src', '/avatars/char-02.svg');
     await expect(A.locator('#status-list')).toContainText('✔ 선택 완료');
   });

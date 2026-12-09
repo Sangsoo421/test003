@@ -12,6 +12,31 @@ const DIVISIONS = [
   '노무지원총괄',
   '본부직속(실)',
 ];
+// 게임 중 캐릭터 카드(상태창·공개 무대·대상 버튼)에는 두 글자로 줄여 보여 준다. 고를 때와 요약·순위는 전체 이름.
+const DIVISION_SHORT = {
+  '선강사업부': '선강',
+  '압연사업부': '압연',
+  '정비기술센터': '정비',
+  '품질사업부': '품질',
+  '인천공장': '인천',
+  '포항공장': '포항',
+  '노무지원총괄': '노무',
+  '본부직속(실)': '직속',
+};
+
+// 글 안의 사업부 이름을 두 글자로 바꾼다 ("정비기술센터 관전1" → "정비 관전1", "← 정비기술센터의 파" → "← 정비의 파")
+function shortName(text) {
+  let out = String(text);
+  for (const [full, short] of Object.entries(DIVISION_SHORT)) out = out.split(full).join(short);
+  return out;
+}
+
+// 카드용 짧은 이름 요소. 전체 이름은 title로 남긴다.
+function shortEl(tag, text, className) {
+  const node = el(tag, shortName(text), className);
+  if (text && shortName(text) !== text) node.title = text;
+  return node;
+}
 const MIN_PLAYERS = 2;
 const STORAGE_PLAYER_ID = 'dbg.playerId';
 const STORAGE_RULES_SEEN = 'dbg.rulesSeen';
@@ -478,7 +503,8 @@ $('btn-rules-close').addEventListener('click', () => {
 // ---------- 대기실 (S-04) ----------
 function playerMeta(p, room, { compact = false } = {}) {
   const meta = el('div', undefined, 'player-meta');
-  meta.appendChild(el('span', p.nickname, 'player-name'));
+  // 상태창(compact)은 카드가 좁아 두 글자 이름
+  meta.appendChild(compact ? shortEl('span', p.nickname, 'player-name') : el('span', p.nickname, 'player-name'));
   const badges = el('div', undefined, 'badges');
   if (!compact && p.id === room.hostId) badges.appendChild(createBadge('👑 호스트', 'badge-host'));
   if (p.spectator) badges.appendChild(createBadge('👀 관전'));
@@ -727,7 +753,7 @@ function renderChoice(room, self) {
       btn.disabled = decided;
       btn.setAttribute('aria-pressed', String(pick.targetId === p.id));
       btn.appendChild(createAvatar(p.avatarId));
-      btn.appendChild(el('span', p.nickname));
+      btn.appendChild(shortEl('span', p.nickname));
       btn.addEventListener('click', () => {
         state.pick.targetId = p.id;
         renderRound(state.room);
@@ -1059,7 +1085,7 @@ function renderArena(room) {
     face.appendChild(chatAnchor(createAvatar(p.avatarId), p.id));
     card.appendChild(face);
     if (p.id === room.you) face.appendChild(el('span', '나', 'me-tag'));
-    card.appendChild(el('span', p.nickname, 'player-name'));
+    card.appendChild(shortEl('span', p.nickname, 'player-name'));
 
     const bubble = el('span', undefined, 'reveal-bubble');
     if (showSkills) {
@@ -1097,8 +1123,8 @@ function renderArena(room) {
     // 단계가 바뀌어도 카드 크기·위치가 흔들리지 않게 한다.
     // 7~8명(작은 카드)은 한 줄만: 공격받았으면 ←, 아니면 → (내가 쏜 곳은 화살표로도 보인다)
     const lines = [];
-    if (target && !(compact && from)) lines.push(el('span', target, 'reveal-target'));
-    if (from) lines.push(el('span', from, 'impact-from'));
+    if (target && !(compact && from)) lines.push(shortEl('span', target, 'reveal-target'));
+    if (from) lines.push(shortEl('span', from, 'impact-from'));
     while (lines.length < (compact ? 1 : 2)) lines.push(el('span', '', 'arena-line-empty'));
     for (const line of lines) card.appendChild(line);
     if (showOuts && result.eliminated.includes(p.id)) {
