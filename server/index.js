@@ -400,12 +400,12 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
-  // 참가자 채팅 (캐릭터 옆 말풍선). 방에 참가한 사람(관전·진행만 하는 호스트 포함)만 보낼 수 있다.
+  // 채팅 (캐릭터 옆 말풍선). 관전자와 아웃된 참가자만 보낼 수 있다 (chat.canChat).
   socket.on('chat:send', (payload, ack) => {
     const room = myRoom();
     if (!room) return reply(ack, { ok: false, error: '방에 참가해 있지 않습니다.' });
     const text = payload && typeof payload === 'object' ? payload.text : undefined;
-    const result = chat.addMessage(room, me(room), text);
+    const result = chat.addMessage(room, me(room), text, Date.now(), { revealMs: REVEAL_MS });
     if (result.error) return reply(ack, { ok: false, error: result.error });
     reply(ack, { ok: true });
     io.to(room.code).emit('chat:message', { code: room.code, message: result.message });

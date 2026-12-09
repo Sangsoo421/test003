@@ -31,37 +31,26 @@ test('@smoke 내 결과 한 줄: 맞은 사람·맞힌 사람·막은 사람·�
   await expect(C.locator('#arena-lines .arrow-clash')).toHaveCount(1); // 상쇄는 선 하나
 });
 
-test('느리게 다시 보기: 내 화면에서만 카운트다운 없이 다시 재생, 진행·다른 사람에게 영향 없음', async ({ game }) => {
+test('결과 화면: 시간이 지나도 넘어가지 않고 진행자가 넘길 때까지 떠 있음, 다시 보기·요약 상자 없음', async ({ game }) => {
   const { host: A, players } = await game.lobby(2);
   const [, B] = players;
   await game.start(players);
   await game.round(A, [[A, '파', B], [B, '막']], players);
-  await expect(B.locator('#btn-replay')).toBeVisible();
-  await B.evaluate(() => {
-    window.__vib = [];
-    navigator.vibrate = (p) => window.__vib.push(p) > 0;
-  });
-  await B.click('#btn-replay');
-  const seen = await B.evaluate(
-    () =>
-      new Promise((resolve) => {
-        const phases = [];
-        const t = setInterval(() => {
-          if (phases[phases.length - 1] !== state.reveal.phase) phases.push(state.reveal.phase);
-          if (state.reveal.phase === 'done') {
-            clearInterval(t);
-            resolve(phases);
-          }
-        }, 10);
-      }),
-  );
-  expect(seen).toEqual(['skills', 'attacks', 'impact', 'outs', 'done']); // 카운트다운 없음
-  expect(await B.evaluate(() => window.__vib)).toEqual([]); // 다시 볼 때는 진동 없음
-  // 다른 사람 화면은 그대로이고, 호스트는 다시 보는 중에도 다음으로 넘어갈 수 있다
-  expect(await A.evaluate(() => state.reveal.phase)).toBe('done');
-  await B.click('#btn-replay');
-  await expect(B.locator('#btn-replay')).toBeDisabled();
-  await expect(B.locator('#my-result')).toBeVisible(); // 다시 보는 중에도 결과·요약은 남는다
+  await expect(B.locator('#btn-replay')).toHaveCount(0);
+  // 라운드 요약은 화면 낭독기용으로만 남고 화면에는 상자가 없다
+  await expect(B.locator('#reveal-summary')).toHaveClass(/sr-only/);
+  await expect(B.locator('#reveal-summary')).not.toHaveClass(/card/);
+  await expect(B.locator('#reveal-caption')).toHaveText('아무도 아웃되지 않았습니다.');
+  // 연출(1.2초)이 끝나고 한참 지나도 결과 화면 그대로
+  await B.waitForTimeout(4000);
+  for (const p of players) {
+    expect(await p.evaluate(() => [state.room.status, state.currentScreen])).toEqual(['revealing', 'screen-reveal']);
+  }
+  await expect(B.locator('#my-result')).toBeVisible();
+  await expect(B.locator('#next-wait')).toBeVisible();
+  await expect(A.locator('#btn-next')).toBeVisible();
+  // 진행자(호스트)만 넘길 수 있다
+  expect((await B.emitAck('round:next')).ok).toBe(false);
   await A.click('#btn-next');
   await B.waitScreen('screen-round');
 });

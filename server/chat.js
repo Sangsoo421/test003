@@ -43,32 +43,58 @@ function parseQuickChat(text) {
   return ALLOWED.has(normalized) ? normalized : null;
 }
 
-// 보낼 수 있으면 { message }, 아니면 { error }.
-// player.chatTimes는 서버만 보관한다 (publicState는 허용 목록 필드만 내보낸다).
-const SPECTATOR_ROOM_MAX = 6; // 관전자 전체가 RATE_WINDOW_MS 안에 보낼 수 있는 메시지 수
+// 채팅은 관전자와 게임에서 아웃된 사람만 할 수 있다. 살아서 겨루는 참가자와 진행자는 보낼 수 없다.
+// 이번 라운드에 아웃된 사람은 결과 공개 연출(revealMs)이 끝난 뒤부터 보낼 수 있다 (말풍선이 결과를 미리 알리지 않게).
+function canChat(room, player, { now = Date.now(), revealMs = 0 } = {}) {
+  if (!player || player.left) return false;
+  if (player.spectator) return true;
+  if (!player.playing || !player.inGame || player.alive) return false;
+  if (room.status === 'revealing' && player.eliminatedRound === room.round && now - room.revealedAt < revealMs) return false;
+  return room.status === 'choosing' || room.status === 'revealing' || room.status === 'finished';
+}
 
-function addMessage(room, player, rawText, now = Date.now()) {
+// 말풍선을 띄울 캐릭터: 아웃된 사람은 자기(쓰러진) 캐릭터, 관전자는 같은 사업부 대표 참가자의 캐릭터.
+// 같은 사업부 참가자가 없으면 null (말풍선이 이름을 달고 위쪽에 뜬다).
+function anchorFor(room, player) {
+  if (!player.spectator) return player.id;
+  const rep = room.players.find((p) => p.playing && !p.left && p.division && p.division === player.division);
+  return rep ? rep.id : null;
+}
+
+// 보낼 수 있으면 { message }, 아니면 { error }.
+// player.chatTimes, room.chatTimes, room.spectatorChatTimes는 서버만 보관한다 (publicState는 허용 목록 필드만 내보낸다).
+const SPECTATOR_ROOM_MAX = 6; // 관전자 전체가 RATE_WINDOW_MS 안에 보낼 수 있는 메시지 수
+const ROOM_MAX = 8; // 방 전체가 RATE_WINDOW_MS 안에 보낼 수 있는 메시지 수 (부하·화면 덮임 방지)
+
+function addMessage(room, player, rawText, now = Date.now(), { revealMs = 0 } = {}) {
   if (!player || player.left) return { error: '방에 참가해 있지 않습니다.' };
+  if (!canChat(room, player, { now, revealMs })) return { error: '채팅은 관전자와 아웃된 참가자만 할 수 있어요.' };
   const text = parseQuickChat(rawText);
   if (!text) return { error: '정해진 빠른 말만 보낼 수 있어요.' };
   const recent = (player.chatTimes || []).filter((t) => now - t < RATE_WINDOW_MS);
   if (recent.length >= RATE_MAX) return { error: '메시지를 너무 빨리 보내고 있어요. 잠시 뒤에 보내 주세요.' };
-  // 관전자는 최대 50명이라, 관전석 전체가 3초에 보낼 수 있는 수도 제한한다 (말풍선이 화면을 덮지 않게).
+  // 방 전체가 3초에 보낼 수 있는 수를 제한한다. 몰리면 서버·폰 부하가 커지고 말풍선이 화면을 덮는다.
+  const roomRecent = (room.chatTimes || []).filter((t) => now - t < RATE_WINDOW_MS);
+  if (roomRecent.length >= ROOM_MAX) return { error: '채팅이 몰리고 있어요. 잠시 뒤에 보내 주세요.' };
+  // 관전자는 최대 50명이라, 관전석 전체가 보낼 수 있는 수는 더 좁게 둔다 (아웃된 참가자 몫을 남긴다).
+  let crowd = null;
   if (player.spectator) {
-    const crowd = (room.spectatorChatTimes || []).filter((t) => now - t < RATE_WINDOW_MS);
+    crowd = (room.spectatorChatTimes || []).filter((t) => now - t < RATE_WINDOW_MS);
     if (crowd.length >= SPECTATOR_ROOM_MAX) return { error: '관전석 채팅이 많아요. 잠시 뒤에 보내 주세요.' };
     room.spectatorChatTimes = [...crowd, now];
   }
+  room.chatTimes = [...roomRecent, now];
   player.chatTimes = [...recent, now];
 
   room.chatSeq = (room.chatSeq || 0) + 1;
   const message = {
     id: room.chatSeq,
     playerId: player.id,
-    nickname: player.nickname, // 캐릭터가 화면에 없을 때 말풍선에 이름을 붙인다
+    anchorId: anchorFor(room, player), // 말풍선을 띄울 캐릭터 (공개 ID)
+    nickname: player.nickname, // 말풍선에 붙이는 보낸 사람 이름
     text,
   };
   return { message };
 }
 
-module.exports = { QUICK_CHATS, SPECTATOR_CHATS, REACTIONS, RATE_MAX, RATE_WINDOW_MS, SPECTATOR_ROOM_MAX, parseQuickChat, addMessage };
+module.exports = { QUICK_CHATS, SPECTATOR_CHATS, REACTIONS, RATE_MAX, RATE_WINDOW_MS, SPECTATOR_ROOM_MAX, ROOM_MAX, parseQuickChat, canChat, anchorFor, addMessage };

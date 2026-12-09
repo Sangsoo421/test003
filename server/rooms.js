@@ -150,20 +150,23 @@ function parseDivision(value) {
 // - player: 사업부 이름 그대로 (사업부마다 한 명)
 // - host: 진행만 하는 방장 "○○ 방장"
 // - spectator: 순수 관전자 "○○ 관전1", "○○ 관전2" … (최대 MAX_SPECTATORS명)
+const HOST_NAME = '진행자';
+
 function joinRoom(room, { secret, division, avatarId, role = 'player', id }) {
-  const name = parseDivision(division);
-  if (!name) return { error: '사업부를 골라 주세요.' };
   if (!ROLES.includes(role)) return { error: '입장 방법을 골라 주세요.' };
   const extra = id ? { id } : {};
+  // 진행자(진행만 하기)는 사업부를 고르지 않는다. 화면 목록에도 나오지 않는다.
+  if (role === 'host') {
+    return addPlayer(room, { secret, nickname: HOST_NAME, playing: false, division: null, ...extra });
+  }
+  const name = parseDivision(division);
+  if (!name) return { error: '사업부를 골라 주세요.' };
   if (role === 'player') {
     if (isFull(room)) return { error: `참가자가 가득 찼습니다. (최대 ${MAX_PLAYERS}명) 관전으로 입장할 수 있어요.` };
     if (takenDivisions(room).includes(name)) {
       return { error: '이미 다른 참가자가 고른 사업부입니다. 관전으로 입장하거나 다른 사업부를 골라 주세요.' };
     }
     return addPlayer(room, { secret, nickname: name, avatarId, playing: true, division: name, ...extra });
-  }
-  if (role === 'host') {
-    return addPlayer(room, { secret, nickname: `${name} 방장`, playing: false, division: name, ...extra });
   }
   if (spectatorsFull(room)) return { error: `관전석이 가득 찼습니다. (최대 ${MAX_SPECTATORS}명)` };
   const used = new Set(room.players.map((p) => nicknameKey(p.nickname)));
@@ -267,6 +270,7 @@ module.exports = {
   MAX_PLAYERS,
   MAX_SPECTATORS,
   DIVISIONS,
+  HOST_NAME,
   avatarIds,
   joinRoom,
   parseDivision,

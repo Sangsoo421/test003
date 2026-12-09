@@ -111,8 +111,13 @@ function decorate(page, { name, context, base: baseUrl }) {
       await page.locator(`#${id}`).waitFor({ state: 'visible', timeout });
     },
 
+    // 결과 공개 연출이 끝날 때까지 (라운드 요약 상자는 화면에서 빠지고 화면 낭독기용으로만 남았다)
     async waitSummary() {
-      await page.locator('#reveal-summary').waitFor({ state: 'visible', timeout: 20_000 });
+      await page.waitForFunction(
+        () => state.room && state.room.status === 'revealing' && state.reveal.phase === 'done',
+        null,
+        { polling: 30, timeout: 20_000 },
+      );
     },
 
     async closeRulesIfShown() {
@@ -146,6 +151,7 @@ function decorate(page, { name, context, base: baseUrl }) {
       if (role === 'spectator') await page.check('#role-spectator');
       if (role === 'host') await page.check('#input-host-only');
       if (role === 'player') await page.check('#role-player');
+      if (role === 'host') return; // 진행자는 사업부를 고르지 않는다
       const division = NAMES.includes(name)
         ? page.locator(`#division-grid [data-division="${name}"]`)
         : page.locator('#division-grid .division-option:not([disabled])').first();

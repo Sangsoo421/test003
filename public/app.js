@@ -114,7 +114,6 @@ const REVEAL_PHASES = (() => {
   });
 })();
 // '느리게 다시 보기': 카운트다운 없이 기술 공개부터, 이 배수만큼 느리게 (내 화면에서만)
-const REPLAY_SPEED = 2;
 const PHASE_ORDER = [...REVEAL_PHASES.map((p) => p.name), 'done'];
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -166,7 +165,7 @@ const state = {
   rulesOpen: false,
   currentScreen: null,
   pick: { round: 0, skill: null, targetId: null }, // 결정 전에 고르고 있는 기술
-  reveal: { key: null, phase: null, timer: null, timeline: null, replaying: false },
+  reveal: { key: null, phase: null, timer: null, timeline: null },
   celebratedKey: null, // 승리 연출을 이미 보여준 게임
   timer: { round: null, code: null, deadline: 0, total: 60000 }, // 라운드 제한 시간 (performance.now 기준 마감 시각)
 };
@@ -423,8 +422,10 @@ function renderAvatarGrid() {
 }
 
 // 게임에 참가할 때만 캐릭터를 고른다 (진행만 하기·관전은 캐릭터 없음).
+// 진행만 하기는 사업부도 고르지 않는다 (서버가 이름을 "진행자"로 붙인다).
 function updateRole() {
   $('avatar-fieldset').hidden = joinRole() !== 'player';
+  $('division-fieldset').hidden = joinRole() === 'host';
   renderDivisionGrid();
   if (joinRole() === 'player') renderAvatarGrid();
 }
@@ -448,8 +449,8 @@ socket.on('room:avatars', (info) => {
 $('form-join').addEventListener('submit', (e) => {
   e.preventDefault();
   const role = joinRole();
-  const division = state.selectedDivision;
-  if (!division) {
+  const division = role === 'host' ? null : state.selectedDivision;
+  if (!division && role !== 'host') {
     $('join-error').textContent = '사업부를 골라 주세요.';
     return;
   }
@@ -518,8 +519,9 @@ function playerMeta(p, room, { compact = false } = {}) {
 function renderLobby(room) {
   const list = $('lobby-players');
   list.replaceChildren();
-  // 순수 관전자는 최대 50명이라 목록에 넣지 않고 수만 보여 준다.
-  for (const p of room.players.filter((x) => !x.spectator)) {
+  // 목록에는 게임에 참가하는 사업부 대표(최대 8명)만 보여 준다.
+  // 진행자는 목록에 넣지 않고, 순수 관전자는 최대 50명이라 수만 보여 준다.
+  for (const p of room.players.filter((x) => x.playing)) {
     const li = document.createElement('li');
     li.appendChild(chatAnchor(createAvatar(p.avatarId), p.id));
     li.appendChild(playerMeta(p, room).meta);
@@ -589,7 +591,8 @@ function displayedPlayers(room) {
 function renderStatusPanel(room) {
   const list = $('status-list');
   list.replaceChildren();
-  for (const p of displayedPlayers(room).filter((x) => !x.spectator)) {
+  // 경기 중인 사업부 대표만 (진행자·관전자 제외)
+  for (const p of displayedPlayers(room).filter((x) => x.playing)) {
     const li = el('li', undefined, 'status-item');
     if (p.inGame && !p.alive) li.classList.add('is-out');
     if (p.id === room.you) li.classList.add('is-me');
@@ -601,9 +604,7 @@ function renderStatusPanel(room) {
     }
     li.appendChild(chatAnchor(createAvatar(p.avatarId), p.id));
     const { meta, badges } = playerMeta(p, room, { compact: true });
-    if (!p.playing) {
-      // 진행만 하는 호스트: "진행만" 배지는 playerMeta가 붙인다.
-    } else if (!p.inGame) {
+    if (!p.inGame) {
       badges.prepend(createBadge('관전'));
     } else {
       const status = [];
@@ -819,17 +820,6 @@ function phaseMs(timeline, name) {
   return (timeline.phases[i].until - from) * timeline.total;
 }
 
-function replayTimeline(revealMs) {
-  const start = REVEAL_PHASES.find((p) => p.name === 'count1').until;
-  return {
-    total: revealMs * (1 - start) * REPLAY_SPEED,
-    phases: REVEAL_PHASES.filter((p) => !p.name.startsWith('count')).map((p) => ({
-      name: p.name,
-      until: (p.until - start) / (1 - start),
-    })),
-  };
-}
-
 function phaseReached(name) {
   return PHASE_ORDER.indexOf(state.reveal.phase) >= PHASE_ORDER.indexOf(name);
 }
@@ -837,7 +827,6 @@ function phaseReached(name) {
 function stopReveal() {
   clearInterval(state.reveal.timer);
   state.reveal.timer = null;
-  state.reveal.replaying = false;
 }
 
 // 단계가 바뀔 때마다 다시 그리고 효과를 낸다. 끝나면(done) 멈춘다.
@@ -853,19 +842,6 @@ function runTimeline(timeline, startedAt) {
     render();
     onPhaseEnter(phase, state.room, timeline);
   }, 30);
-}
-
-// '느리게 다시 보기' (내 화면에서만). 카운트다운 없이 기술 공개부터 느리게 다시 재생한다.
-// 진행에는 영향이 없고, 호스트가 다음으로 넘어가면 바로 멈춘다.
-function startReplay() {
-  const room = state.room;
-  if (!room || room.status !== 'revealing' || state.reveal.phase !== 'done') return;
-  stopReveal();
-  $('arena-fx').replaceChildren();
-  runTimeline(replayTimeline(room.revealMs), performance.now());
-  state.reveal.replaying = true;
-  render();
-  onPhaseEnter(state.reveal.phase, room, state.reveal.timeline);
 }
 
 // 서버가 보낸 경과 시간 기준으로 재생해, 모든 기기가 같은 순서·시간으로 본다.
@@ -901,7 +877,7 @@ function onPhaseEnter(phase, room, timeline) {
   }
   if (phase === 'impact') {
     const impact = myImpact(result, room.you);
-    if (impact && !state.reveal.replaying) vibrate(impact); // 다시 보기 때는 진동하지 않는다
+    if (impact) vibrate(impact);
     if (genki) Sound.play('genkiBoom');
     else if (result.attacks.some((a) => a.outcome === 'hit')) Sound.play('hit');
     else if (result.attacks.length) Sound.play('block');
@@ -1425,18 +1401,15 @@ function renderReveal(room) {
   else if (phase === 'skills') caption = casters.length ? `기술 공개! ${casters.map(nameOf).join(', ')}의 원기옥이 모인다…!` : '기술 공개!';
   else if (phase === 'attacks') caption = casters.length ? '원기옥 발사!!' : result.attacks.length ? '공격!' : '공격 없음';
   else if (phase === 'impact') caption = impactText(result, casters);
-  else if (phase === 'outs') caption = outText(result);
+  else if (phase === 'outs' || phase === 'done') caption = outText(result);
   $('reveal-caption').textContent = caption;
 
-  const done = phase === 'done';
-  // 다시 보는 중에도 요약·내 결과·다음 버튼은 그대로 둔다.
-  const settled = done || state.reveal.replaying;
+  // 연출이 끝나면 결과 화면은 진행자가 다음으로 넘길 때까지 그대로 떠 있다 (시간이 지나도 넘어가지 않는다).
+  const settled = phase === 'done';
+  // 라운드 요약은 화면에서 빼고 화면 낭독기용으로만 둔다 (F-20).
   $('reveal-summary').hidden = !settled;
   if (settled) renderSummary(result);
   renderMyResult(result, settled);
-  $('btn-replay').hidden = !settled;
-  $('btn-replay').disabled = state.reveal.replaying;
-  $('btn-replay').textContent = state.reveal.replaying ? '🔁 다시 보는 중…' : '🔁 느리게 다시 보기';
   $('reveal-title').textContent = `라운드 ${result.round} 결과`;
   $('btn-next').textContent = result.gameOver ? '🏆 최종 결과 보기' : '다음 라운드';
   $('btn-next').disabled = !settled;
@@ -1480,7 +1453,6 @@ function renderSummary(result) {
 }
 
 $('btn-next').addEventListener('click', () => emit('round:next'));
-$('btn-replay').addEventListener('click', startReplay);
 
 // ---------- 게임 종료 (S-07, F-27~F-28) ----------
 const MEDALS = { 1: '🥇', 2: '🥈', 3: '🥉' };
@@ -1552,7 +1524,10 @@ $('btn-to-lobby').addEventListener('click', () => emit('game:lobby'));
 // ---------- 채팅 (캐릭터 옆 말풍선) ----------
 // 보낸 말은 지금 화면에 보이는 그 사람의 캐릭터(대기실 목록, 상태창, 결과 무대, 순위) 옆에 잠깐 떠오른다.
 // 말풍선은 #chat-bubbles 고정 레이어에 두고, 화면이 다시 그려지거나 스크롤돼도 매 프레임 캐릭터 위치를 따라간다.
-const bubbles = new Map(); // 공개 ID → { el, until }
+// 말풍선은 캐릭터마다 하나만 (새 말이 오면 바꿔 끼운다), 화면 전체로는 MAX_BUBBLES개까지.
+// 관전자가 많아도 화면이 말풍선으로 덮이거나 폰이 느려지지 않게 한다.
+const MAX_BUBBLES = 10;
+const bubbles = new Map(); // 자리 키(캐릭터 공개 ID 또는 'float:'+보낸 사람) → { el, until, anchor }
 let bubbleFrame = null;
 
 function bubbleDuration(text) {
@@ -1611,7 +1586,7 @@ function layoutBubbles() {
       setTimeout(() => b.el.remove(), 300);
       continue;
     }
-    const r = findAnchor(id);
+    const r = b.anchor ? findAnchor(b.anchor) : null;
     b.el.classList.toggle('is-floating', !r);
     const w = b.el.offsetWidth;
     const h = b.el.offsetHeight;
@@ -1635,31 +1610,58 @@ function layoutBubbles() {
   if (bubbles.size) bubbleFrame = requestAnimationFrame(layoutBubbles);
 }
 
+// 관전자의 말은 같은 사업부 대표 캐릭터에, 아웃된 사람의 말은 자기(쓰러진) 캐릭터에 뜬다 (서버가 anchorId로 알려 준다).
+// 같은 사업부 참가자가 없으면 이름을 달고 위쪽에 뜬다.
 function showBubble(message) {
-  const old = bubbles.get(message.playerId);
-  if (old) old.el.remove();
+  const anchor = message.bot ? null : message.anchorId || null;
+  const key = anchor || `float:${message.playerId}`;
+  const old = bubbles.get(key);
+  if (old) {
+    old.el.remove();
+    bubbles.delete(key);
+  }
+  // 너무 많으면 가장 오래된 말풍선부터 지운다 (Map은 넣은 순서를 지킨다).
+  while (bubbles.size >= MAX_BUBBLES) {
+    const [oldestKey, oldest] = bubbles.entries().next().value;
+    oldest.el.remove();
+    bubbles.delete(oldestKey);
+  }
   const mine = Boolean(state.room) && message.playerId === state.room.you;
   const bubble = el('div', undefined, mine ? 'chat-bubble is-mine' : 'chat-bubble');
   if (message.bot) bubble.classList.add('is-bot');
   if (REACTIONS.includes(message.text)) bubble.classList.add('is-emoji');
   bubble.dataset.player = message.playerId;
-  bubble.appendChild(el('span', message.nickname, 'chat-bubble-name'));
+  if (anchor) bubble.dataset.anchor = anchor;
+  // 캐릭터 위에서는 짧은 이름 ("선강 관전1"), 위쪽에 떠 있을 때도 같은 이름
+  bubble.appendChild(el('span', message.bot ? message.nickname : shortName(message.nickname), 'chat-bubble-name'));
   bubble.appendChild(el('span', message.text, 'chat-bubble-text'));
   $('chat-bubbles').appendChild(bubble);
-  bubbles.set(message.playerId, { el: bubble, until: performance.now() + bubbleDuration(message.text) });
+  bubbles.set(key, { el: bubble, until: performance.now() + bubbleDuration(message.text), anchor });
   // 화면 낭독기에는 누가 무슨 말을 했는지 읽어 준다.
   $('chat-live').textContent = `${message.nickname}: ${message.text}`;
   if (!bubbleFrame) layoutBubbles();
 }
 
-// 방에 참가한 사람에게만 채팅 버튼을 보여준다.
-// 빠른 말 줄은 방에 참가해 있는 동안 화면 아래에 늘 떠 있다. 💬·✕로 숨기면 그 선택을 기억한다 (dbg.chatBar).
+// 채팅은 관전자와 아웃된 참가자만 할 수 있다 (서버 chat.canChat과 같은 규칙).
+// 이번 라운드에 아웃된 사람은 결과 공개 연출이 끝난 뒤부터 (결과를 미리 알리지 않게).
+function canChat(room) {
+  const self = room && room.players.find((p) => p.id === room.you);
+  if (!self || self.left) return false;
+  if (self.spectator) return true;
+  if (!self.playing || !self.inGame || self.alive) return false;
+  if (!['choosing', 'revealing', 'finished'].includes(room.status)) return false;
+  const justOut = room.status === 'revealing' && room.lastResult && room.lastResult.eliminated.includes(self.id);
+  return !(justOut && state.reveal.phase !== 'done');
+}
+
+// 채팅할 수 있는 사람에게만 💬 버튼과 빠른 말 줄을 보여 준다.
+// 빠른 말 줄은 화면 아래에 늘 떠 있다. 💬·✕로 숨기면 그 선택을 기억한다 (dbg.chatBar).
 function renderChatButton() {
-  const member = Boolean(state.room && state.room.you);
-  $('btn-chat').hidden = !member;
-  const open = member && readStorage('dbg.chatBar') !== 'off';
+  const allowed = canChat(state.room);
+  $('btn-chat').hidden = !allowed;
+  const open = allowed && readStorage('dbg.chatBar') !== 'off';
   applyChatOpen(open);
-  if (member) renderQuickChats();
+  if (allowed) renderQuickChats();
 }
 
 function applyChatOpen(open) {
@@ -1693,7 +1695,7 @@ socket.on('chat:message', ({ code, message } = {}) => {
 // ---------- 빠른 말 ----------
 // 채팅은 직접 입력 없이 빠른 말로만 한다. 누르면 바로 말풍선으로 보내진다.
 // 세 목록은 server/chat.js의 같은 이름 목록과 같아야 한다. 서버는 목록에 없는 말을 거부한다.
-// 게임 중 플레이어가 쓰는 빠른 말
+// 예전에 게임 중 플레이어가 쓰던 빠른 말. 이제 살아 있는 참가자는 채팅하지 않아 화면에는 나오지 않지만, 서버 목록과 맞춰 둔다.
 const QUICK_CHATS = [
   '🙅 쏘지 마세요!',
   '🛡️ 막을 거예요~',
@@ -1745,22 +1747,13 @@ for (const emoji of REACTIONS) {
   $('chat-reactions').insertBefore(quickButton(emoji, 'chat-react-btn', `${REACTION_LABELS[emoji]} 반응 보내기`), $('btn-chat-close'));
 }
 
-// 게임 중에 아웃됐거나(F-26) 관전 중(F-05)이면 응원·구경 문구로 바꾼다.
-function isWatching(room) {
-  const self = room && room.players.find((p) => p.id === room.you);
-  if (self && self.spectator) return true; // 순수 관전자는 늘 관전용 문구
-  if (!self || !self.playing) return false;
-  const inGame = room.status === 'choosing' || room.status === 'revealing';
-  return inGame && (!self.inGame || !self.alive);
-}
-
+// 채팅하는 사람은 관전자·아웃된 사람뿐이라 늘 응원·구경 문구를 보여 준다.
 function renderQuickChats() {
-  const watching = isWatching(state.room);
   const box = $('chat-quick');
-  if (box.dataset.set === (watching ? 'watch' : 'play')) return;
-  box.dataset.set = watching ? 'watch' : 'play';
-  box.setAttribute('aria-label', watching ? '관전용 빠른 말 (누르면 바로 보내요)' : '빠른 말 (누르면 바로 보내요)');
-  box.replaceChildren(...(watching ? SPECTATOR_CHATS : QUICK_CHATS).map((t) => quickButton(t, 'chat-quick-btn')));
+  if (box.dataset.set === 'watch') return;
+  box.dataset.set = 'watch';
+  box.setAttribute('aria-label', '관전용 빠른 말 (누르면 바로 보내요)');
+  box.replaceChildren(...SPECTATOR_CHATS.map((t) => quickButton(t, 'chat-quick-btn')));
   box.scrollLeft = 0;
 }
 
