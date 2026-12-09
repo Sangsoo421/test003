@@ -115,10 +115,10 @@ test('@smoke 채팅: 관전자의 말은 같은 사업부 대표 캐릭터에, �
   await expect(W.locator('#chat-bar')).toBeVisible();
   await expect(W.locator('#btn-chat')).toHaveAttribute('aria-expanded', 'true');
   await expect(W.locator('#input-chat')).toHaveCount(0); // 직접 입력칸은 없다
-  await W.locator('.chat-quick-btn', { hasText: '힘내세요' }).click();
+  await W.locator('.chat-quick-btn', { hasText: '화이팅' }).click();
   for (const p of players) await bubbleNextToAvatar(p, W, '#lobby-players', B);
   await expect(A.locator(`.chat-bubble[data-player="${W.pid}"]`)).toHaveAttribute('data-anchor', B.pid);
-  await expect(A.locator(`.chat-bubble[data-player="${W.pid}"] .chat-bubble-text`)).toHaveText('📣 힘내세요!');
+  await expect(A.locator(`.chat-bubble[data-player="${W.pid}"] .chat-bubble-text`)).toHaveText('📣 압연사업부 화이팅!');
   await expect(A.locator(`.chat-bubble[data-player="${W.pid}"] .chat-bubble-name`)).toHaveText('압연 관전1');
   await expect(W.locator('.chat-bubble.is-mine')).toHaveCount(1);
   await expect(A.locator('.chat-bubble.is-mine')).toHaveCount(0);
@@ -134,7 +134,7 @@ test('@smoke 채팅: 관전자의 말은 같은 사업부 대표 캐릭터에, �
   await game.start(players);
   await W.waitScreen('screen-round');
   // 게임 중: 상태창의 B 캐릭터 옆
-  await W.locator('.chat-quick-btn', { hasText: '꿀잼' }).click();
+  await W.locator('.chat-quick-btn', { hasText: '빨리빨리' }).click();
   await bubbleNextToAvatar(A, W, '#status-panel', B);
   await A.screenshot({ path: path.join(SHOT_DIR, `chat-round-${test.info().project.name}.png`) });
   // 같은 캐릭터에 새 말이 오면 바뀐다 (쌓이지 않음)
@@ -152,7 +152,7 @@ test('@smoke 채팅: 관전자의 말은 같은 사업부 대표 캐릭터에, �
   await Promise.all(everyone.map((p) => p.waitSummary()));
   await expect(C.locator('#chat-bar')).toBeVisible();
   await expect(A.locator('#chat-bar')).toBeHidden();
-  await C.locator('.chat-quick-btn', { hasText: '다음 판엔' }).click();
+  await C.locator('.chat-quick-btn', { hasText: '굿 게임' }).click();
   // 쓰러진 C 캐릭터(결과 화면) 옆에
   await bubbleNextToAvatar(B, C, '#arena-cards');
   await expect(B.locator(`.chat-bubble[data-player="${C.pid}"]`)).toHaveAttribute('data-anchor', C.pid);

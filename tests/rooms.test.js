@@ -183,3 +183,16 @@ test('말풍선 위치: 아웃된 사람은 자기 캐릭터, 관전자는 같�
   assert.equal(mine.nickname, '압연사업부');
   assert.equal(send(w0, 200000).nickname, '선강사업부 관전1');
 });
+
+test('내 사업부 화이팅: 관전자·아웃된 사람은 자기 사업부만 응원할 수 있음', () => {
+  const room = rooms.createRoom('div-secret-9');
+  const w = rooms.joinRoom(room, { secret: 'w', division: D[4], role: 'spectator' }).player;
+  assert.equal(chat.cheerText(D[4]), '📣 인천공장 화이팅!');
+  assert.ok(chat.addMessage(room, w, '📣 인천공장 화이팅!', 1000).message);
+  assert.match(chat.addMessage(room, w, '📣 포항공장 화이팅!', 1001).error, /내 사업부만/);
+  assert.match(chat.addMessage(room, w, '📣 없는부서 화이팅!', 5000).error, /빠른 말만/);
+  for (const gone of ['👀 구경할게요', '📣 힘내세요!', '🍿 꿀잼이에요', '😭 다음 판엔 꼭!']) {
+    assert.match(chat.addMessage(room, w, gone, 9000).error, /빠른 말만/, gone);
+  }
+  assert.deepEqual([...chat.SPECTATOR_CHATS], ['🙅 쏘지 마세요!', '⏰ 빨리빨리!', '🎯 나이스 샷!', '😂 ㅋㅋㅋㅋ', '😱 헉!', '🤝 굿 게임!']);
+});

@@ -393,7 +393,8 @@ test('채팅: 3초에 2개까지만 보낼 수 있음, 관전 문구·이모지�
   assert.ok(chat.addMessage(room, player, text, 1010).error);
   assert.ok(chat.addMessage(room, player, text, 1000 + chat.RATE_WINDOW_MS + 10).message);
   assert.ok(chat.addMessage(room, player, '👀 구경할게요', 9000).error); // 지운 문구
-  assert.ok(chat.addMessage(room, player, '📣 힘내세요!', 9000).message);
+  assert.ok(chat.addMessage(room, player, '📣 힘내세요!', 9000).error); // 지운 문구
+  assert.ok(chat.addMessage(room, player, '⏰ 빨리빨리!', 9000).message);
   assert.ok(chat.addMessage(room, player, '👏', 9001).message);
   assert.ok(chat.addMessage(room, player, '🤬', 20000).error); // 목록에 없는 이모지
 });

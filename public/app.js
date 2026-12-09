@@ -1712,9 +1712,7 @@ const QUICK_CHATS = [
 // 아웃됐거나 관전 중일 때 보여 주는 빠른 말
 const SPECTATOR_CHATS = [
   '🙅 쏘지 마세요!',
-  '📣 힘내세요!',
-  '🍿 꿀잼이에요',
-  '😭 다음 판엔 꼭!',
+  '⏰ 빨리빨리!',
   '🎯 나이스 샷!',
   '😂 ㅋㅋㅋㅋ',
   '😱 헉!',
@@ -1750,10 +1748,16 @@ for (const emoji of REACTIONS) {
 // 채팅하는 사람은 관전자·아웃된 사람뿐이라 늘 응원·구경 문구를 보여 준다.
 function renderQuickChats() {
   const box = $('chat-quick');
-  if (box.dataset.set === 'watch') return;
-  box.dataset.set = 'watch';
+  const self = state.room && state.room.players.find((p) => p.id === state.room.you);
+  const division = self && self.division;
+  const key = `watch:${division || ''}`;
+  if (box.dataset.set === key) return;
+  box.dataset.set = key;
   box.setAttribute('aria-label', '관전용 빠른 말 (누르면 바로 보내요)');
-  box.replaceChildren(...SPECTATOR_CHATS.map((t) => quickButton(t, 'chat-quick-btn')));
+  // 두 번째 자리에 내 사업부 응원 (server/chat.js의 cheerText와 같은 문구)
+  const phrases = [...SPECTATOR_CHATS];
+  if (division) phrases.splice(1, 0, `📣 ${division} 화이팅!`);
+  box.replaceChildren(...phrases.map((t) => quickButton(t, 'chat-quick-btn')));
   box.scrollLeft = 0;
 }
 
