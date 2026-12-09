@@ -95,7 +95,7 @@ test('@smoke 빠른 말: 관전자가 누르면 바로 말풍선으로 보내지
   await expect(W.locator('#input-chat')).toHaveCount(0); // 직접 입력은 없다
   await expect(W.locator('.chat-quick-btn', { hasText: '나이스 샷' })).toHaveCount(1);
   await expect(W.locator('.chat-quick-btn', { hasText: '굿 게임' })).toHaveCount(1);
-  await expect(W.locator('.chat-quick-btn', { hasText: '쏘지 마세요' })).toHaveCount(0);
+  await expect(W.locator('.chat-quick-btn', { hasText: '쏘지 마세요' })).toHaveCount(1); // 우리 사업부 응원용으로 관전자도 쓴다
   await expect(W.locator('.chat-quick-btn', { hasText: '각오해' })).toHaveCount(0);
   const box = await quick.first().boundingBox();
   expect(box.height).toBeGreaterThanOrEqual(44);
