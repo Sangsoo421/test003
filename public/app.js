@@ -1293,7 +1293,9 @@ function drawArrows(result) {
     const ux = dx / len;
     const uy = dy / len;
     const color = ARROW_COLOR[atk.outcome] || 'var(--text)';
-    const g = svg('g', { class: `arrow arrow-${atk.outcome}` });
+    // 성공한 공격(명중)은 실선, 실패한 공격(막힘·피함·상쇄·밀림·흡수)은 점선
+    const failed = atk.outcome !== 'hit';
+    const g = svg('g', { class: `arrow arrow-${atk.outcome}${failed ? ' arrow-failed' : ''}` });
     if (atk.outcome === 'clash') {
       const pair = [atk.attackerId, atk.targetId].sort().join('|');
       if (drawnClash.has(pair)) continue;
@@ -1316,6 +1318,15 @@ function drawArrows(result) {
     const ty = b.y - cy;
     const tl = Math.hypot(tx, ty) || 1;
     const { x: ex, y: ey } = edgePoint(rb, -tx / tl, -ty / tl);
+    if (atk.outcome === 'overpowered') {
+      // '에'에 먹힌 '파'는 대상까지 가지 못한다: 곡선의 가운데(두 공격이 만난 곳)에서 멈추고 ❌
+      const mx = 0.25 * sx + 0.5 * cx + 0.25 * ex;
+      const my = 0.25 * sy + 0.5 * cy + 0.25 * ey;
+      g.appendChild(svg('path', { d: `M ${sx} ${sy} Q ${(sx + cx) / 2} ${(sy + cy) / 2} ${mx} ${my}`, stroke: color }));
+      appendArrowLabel(g, mx, my, '❌', color);
+      layer.appendChild(g);
+      continue;
+    }
     g.appendChild(svg('path', { d: `M ${sx} ${sy} Q ${cx} ${cy} ${ex} ${ey}`, stroke: color }));
     // 화살촉
     const hx = tx / tl;
@@ -1325,8 +1336,8 @@ function drawArrows(result) {
     const p2 = `${ex - hx * size - hy * size * 0.6},${ey - hy * size + hx * size * 0.6}`;
     const p3 = `${ex - hx * size + hy * size * 0.6},${ey - hy * size - hx * size * 0.6}`;
     g.appendChild(svg('polygon', { points: `${p1} ${p2} ${p3}`, fill: color, class: 'arrow-head' }));
-    // 결과 아이콘: 곡선의 70% 지점 (대상 쪽)
-    const t = 0.7;
+    // 결과 아이콘: 곡선의 가운데쯤. 카드가 가까워도 화살촉이 아이콘에 가려지지 않게 한다.
+    const t = 0.45;
     const lx = (1 - t) * (1 - t) * sx + 2 * (1 - t) * t * cx + t * t * ex;
     const ly = (1 - t) * (1 - t) * sy + 2 * (1 - t) * t * cy + t * t * ey;
     appendArrowLabel(g, lx, ly, IMPACT_LABEL[atk.outcome].split(' ')[0], color);
