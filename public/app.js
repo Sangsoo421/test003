@@ -47,7 +47,7 @@ const SKILLS = [
   { name: '막', icon: '🛡️', cost: 0, attack: false, effect: '파 방어하기' },
   { name: '파', icon: '💥', cost: 1, attack: true, effect: '공격하기' },
   { name: '에', icon: '🔥', cost: 3, attack: true, effect: '강력한 공격하기' },
-  { name: '순', icon: '💨', cost: 1, attack: false, effect: '모든 공격 회피하기' },
+  { name: '순', icon: '💨', cost: 1, attack: false, effect: '공격(에·파) 피하기' },
   { name: '원', icon: '🌕', cost: 5, attack: false, ultimate: true, effect: '나 빼고 전원 아웃' },
 ];
 const ULTIMATE = '원';
@@ -729,7 +729,8 @@ function renderChoice(room, self) {
     btn.appendChild(el('span', s.name, 'skill-name'));
     // 설명 한 줄, 기 한 줄 (좁은 화면에서도 단어 중간에서 줄이 바뀌지 않게)
     btn.appendChild(el('span', s.effect, 'skill-effect'));
-    btn.appendChild(el('span', lacking ? `🔒 기 ${s.cost}개 필요` : `기 ${s.cost}`, 'skill-cost'));
+    // 기가 드는 기술만: 쓸 수 있으면 "기 N개 소모", 모자라면 "🔒 기 N개 필요". 기 0인 아·막은 이 줄이 없다.
+    if (s.cost > 0) btn.appendChild(el('span', lacking ? `🔒 기 ${s.cost}개 필요` : `기 ${s.cost}개 소모`, 'skill-cost'));
     btn.addEventListener('click', () => {
       state.pick = { round: room.round, skill: s.name, targetId: s.attack ? pick.targetId : null };
       renderRound(state.room);
