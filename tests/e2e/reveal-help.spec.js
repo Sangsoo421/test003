@@ -10,7 +10,7 @@ test('@smoke 내 결과 한 줄: 맞은 사람·맞힌 사람·막은 사람·�
   await game.round(A, [[A, '파', B], [B, '아'], [C, '파', D], [D, '막']], players);
   await expect(B.locator('#my-result')).toHaveClass(/is-out/);
   await expect(B.locator('#my-result-main')).toHaveText("😵 선강사업부님의 '파'에 맞아 아웃!");
-  await expect(A.locator('#my-result-main')).toHaveText('🎯 압연사업부님을 맞혔어요!');
+  await expect(A.locator('#my-result-main')).toHaveText('💥 압연사업부님을 맞혔어요!');
   // 아무도 날 노리지 않았으면 내 공격이 어떻게 됐는지가 제목
   await expect(C.locator('#my-result-main')).toHaveText("🛡️ 내 '파'를 품질사업부님이 막았어요");
   await expect(D.locator('#my-result-main')).toHaveText('🛡️ 공격을 막아 살아남았어요!');
@@ -19,7 +19,7 @@ test('@smoke 내 결과 한 줄: 맞은 사람·맞힌 사람·막은 사람·�
   // 맞은 카드에 누가 무엇으로 쐈는지, 화살표는 공격 수만큼 결과 아이콘과 함께
   await expect(B.locator(`#arena-cards [data-player="${B.pid}"] .impact-from`)).toHaveText('← 선강의 파');
   await expect(B.locator('#arena-lines .arrow')).toHaveCount(2);
-  await expect(B.locator('#arena-lines .arrow-hit .arrow-icon')).toHaveText('🎯');
+  await expect(B.locator('#arena-lines .arrow-hit .arrow-icon')).toHaveText('💥');
   await expect(B.locator('#arena-lines .arrow-blocked .arrow-icon')).toHaveText('🛡️');
   await expect(B.locator('#arena-lines .arrow-blocked')).toHaveClass(/arrow-failed/); // 실패한 공격은 점선
   await expect(B.locator('#arena-lines .arrow-hit')).not.toHaveClass(/arrow-failed/);
