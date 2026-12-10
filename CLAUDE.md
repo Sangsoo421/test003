@@ -135,7 +135,7 @@ How the pieces fit:
   - Attacks are simultaneous: an attacker eliminated in the same round still lands their attack.
   - If everyone left is eliminated in the same round, the game is a draw.
   - '원' cannot be blocked or dodged, absorbs attacks aimed at its user, and two '원' in one round means everyone is out (draw).
-  - **'막' at most twice in a row (PRD v0.8):** `player.blockStreak` counts consecutive '막' (forced '막' included) and resets on any other skill and at a new game. `validateAction()` rejects a third '막' (`MAX_BLOCK_STREAK`, defined in `judge.js` and `app.js`). A forced player already at 2 gets '아' instead of '막'. Only the viewer's own count goes out (`publicState().myBlockStreak`); the 막 button shows `.skill-streak` "연속 사용 N/2" (🔒 and disabled at 2/2). Never put another player's streak in state.
+  - **'막' at most twice in a row (PRD v0.8):** `player.blockStreak` counts consecutive '막' (forced '막' included) and resets on any other skill and at a new game. `validateAction()` rejects a third '막' (`MAX_BLOCK_STREAK`, defined in `judge.js` and `app.js`). A forced player already at 2 gets '아' instead of '막'. Only the viewer's own count goes out (`publicState().myBlockStreak`); the 막 button shows `.skill-streak` "연속 사용 N/2" (🔒 and disabled at 2/2). A pure spectator also gets `teamBlock { playerId, streak }` for the playing player of the spectator's own division (shown in `#team-block` on S-05); nobody else's count is ever sent.
 - **PRD conflicts already resolved:**
   - F-17 (the host can force progress, and anyone who has not chosen counts as '막') overrides §10 #6.
   - Room codes are at least 6 characters, generated with `crypto`, and avoid look-alike characters such as 0/O and 1/I/L. The PRD's `AB12` is only an example.

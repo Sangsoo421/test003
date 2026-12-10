@@ -230,6 +230,13 @@ function transferHost(room, leavingId) {
   return next || null;
 }
 
+function teamBlockFor(room, me) {
+  if (!me || !me.spectator || !me.division) return null;
+  const rep = room.players.find((p) => p.playing && p.division === me.division);
+  if (!rep || !rep.inGame) return null;
+  return { playerId: rep.id, streak: rep.blockStreak || 0 };
+}
+
 // 받는 사람별로 걸러서 보내는 상태. 이번 라운드의 다른 사람 선택(action)은 절대 포함하지 않는다 (F-15).
 // 본인의 선택만 myAction으로 돌려줘 재접속 때 복구한다 (F-06).
 // viewerId는 받는 사람의 공개 ID. 플레이어 필드는 허용 목록으로만 복사해 secret·action이 섞여 나가지 않게 한다.
@@ -258,6 +265,8 @@ function publicState(room, viewerId, extra = {}) {
     myAction: me && room.status === 'choosing' && me.action ? { skill: me.action.skill, targetId: me.action.targetId } : null,
     // '막' 연속 사용 횟수는 본인에게만 보낸다 (다른 사람 것은 유추하게 둔다).
     myBlockStreak: me && me.inGame ? me.blockStreak || 0 : 0,
+    // 순수 관전자는 자기가 고른 사업부 대표 참가자의 '막' 연속 횟수까지만 볼 수 있다 (다른 사업부 것은 보내지 않음).
+    teamBlock: teamBlockFor(room, me),
     lastResult: showResult ? room.lastResult : null,
     ranking: room.status === 'finished' ? room.ranking : null,
     you: me ? me.id : null,

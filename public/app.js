@@ -633,6 +633,7 @@ function renderRound(room) {
   $('spectator-notice').hidden = !(self && self.playing && !self.inGame); // F-05
   $('host-only-notice').hidden = !(self && !self.playing && !self.spectator);
   $('watch-notice').hidden = !(self && self.spectator);
+  renderTeamBlock(room, self);
 
   if (canPlay) {
     // 새 라운드면 고르던 것을 비우고, 재접속이면 결정한 선택을 되살린다.
@@ -711,6 +712,20 @@ function myImpact(result, myId) {
   const guarded = ['blocked', 'dodged', 'clash', 'overpowered', 'absorbed'];
   if (mine.some((a) => guarded.includes(a.outcome))) return 'guard';
   return null;
+}
+
+// 관전자: 내가 고른 사업부 대표의 '막' 연속 사용 횟수 (서버가 그 사업부 것만 보내 준다)
+function renderTeamBlock(room, self) {
+  const box = $('team-block');
+  const team = self && self.spectator ? room.teamBlock : null;
+  const rep = team && playerById(team.playerId);
+  box.hidden = !(rep && rep.inGame && rep.alive);
+  if (box.hidden) return;
+  const locked = team.streak >= MAX_BLOCK_STREAK;
+  box.replaceChildren(
+    el('strong', `🛡️ ${rep.nickname}`),
+    document.createTextNode(` 막 연속 사용 ${team.streak}/${MAX_BLOCK_STREAK}${locked ? ' · 🔒 이번 라운드 막 못 씀' : ''}`),
+  );
 }
 
 function renderChoice(room, self) {

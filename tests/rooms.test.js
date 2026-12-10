@@ -196,3 +196,21 @@ test('내 사업부 화이팅: 관전자·아웃된 사람은 자기 사업부�
   }
   assert.deepEqual([...chat.SPECTATOR_CHATS], ['🙅 쏘지 마세요!', '⏰ 빨리빨리!', '🎯 나이스 샷!', '😂 ㅋㅋㅋㅋ', '😱 헉!', '🤝 굿 게임!']);
 });
+
+test("v0.8: 관전자는 고른 사업부 대표의 '막' 연속 횟수만 받는다", () => {
+  const room = rooms.createRoom('team-block-1');
+  const p1 = rooms.joinRoom(room, { secret: 'p1', division: D[0], avatarId: avatar(0) }).player;
+  const p2 = rooms.joinRoom(room, { secret: 'p2', division: D[1], avatarId: avatar(1) }).player;
+  const w1 = rooms.joinRoom(room, { secret: 'w1', division: D[0], role: 'spectator' }).player;
+  const w7 = rooms.joinRoom(room, { secret: 'w7', division: D[7], role: 'spectator' }).player;
+  assert.equal(rooms.publicState(room, w1.id).teamBlock, null); // 게임 전
+  assert.ok(game.startGame(room).ok);
+  assert.ok(game.submitAction(room, p1.id, { skill: '막' }, room.round).ok);
+  assert.ok(game.submitAction(room, p2.id, { skill: '막' }, room.round).ok);
+  assert.ok(game.reveal(room).ok);
+  assert.deepEqual(rooms.publicState(room, w1.id).teamBlock, { playerId: p1.id, streak: 1 });
+  assert.equal(rooms.publicState(room, w7.id).teamBlock, null); // 그 사업부엔 참가자가 없음
+  assert.equal(rooms.publicState(room, p1.id).teamBlock, null); // 참가자는 본인 것만 (myBlockStreak)
+  assert.equal(rooms.publicState(room, p2.id).myBlockStreak, 1);
+  assert.ok(!JSON.stringify(rooms.publicState(room, w1.id)).includes(`"playerId":"${p2.id}","streak"`));
+});
