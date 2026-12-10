@@ -71,16 +71,23 @@ test.describe("PRD v0.8 '막' 연속 2번까지", () => {
     await game.start(players);
     const block = (p) => p.locator('.skill-btn[data-skill="막"]');
     await expect(block(A).locator('.skill-streak')).toHaveText('연속 사용 0/2');
-    await expect(WA.locator('#team-block')).toContainText('막 연속 사용 0/2');
+    await expect(WA.locator('#team-block')).toContainText('막 연속 0/2');
     for (const n of [1, 2]) {
       await game.round(A, [[A, '막'], [B, '아']], players);
       await game.next(A, players);
-      await expect(block(A).locator('.skill-streak')).toHaveText(n === 2 ? '🔒 연속 사용 2/2' : `연속 사용 ${n}/2`);
+      await expect(block(A).locator('.skill-streak')).toHaveText(n === 2 ? '⏸️ 연속 사용 2/2' : `연속 사용 ${n}/2`);
       await expect(block(B).locator('.skill-streak')).toHaveText('연속 사용 0/2'); // 남의 횟수는 안 보임
-      await expect(WA.locator('#team-block')).toContainText(`막 연속 사용 ${n}/2`);
-      await expect(WB.locator('#team-block')).toContainText('막 연속 사용 0/2');
+      await expect(WA.locator('#team-block')).toContainText(`막 연속 ${n}/2`);
+      await expect(WB.locator('#team-block')).toContainText('막 연속 0/2');
     }
-    await expect(WA.locator('#team-block')).toContainText('이번 라운드 막 못 씀');
+    await expect(WA.locator('#team-block')).toHaveText('🛡️ 선강사업부 막 연속 2/2 ⏸️');
+    // 기 부족 잠금(점선)과 연속 사용 잠금(실선·빗금)은 모양이 다르다
+    await expect(block(A)).toHaveClass(/is-resting/);
+    await expect(block(A)).not.toHaveClass(/is-lacking/);
+    await expect(A.locator('.skill-btn[data-skill="에"]')).toHaveClass(/is-lacking/);
+    expect(await block(A).evaluate((b) => getComputedStyle(b).borderStyle)).toBe('solid');
+    expect(await A.locator('.skill-btn[data-skill="에"]').evaluate((b) => getComputedStyle(b).borderStyle)).toBe('dashed');
+    await expect(WA.locator('#watch-notice')).toHaveText('👀 관전 중 채팅을 하며 사업부를 응원해 주세요.');
     for (const p of players) await expect(p.locator('#team-block')).toBeHidden();
     expect(JSON.stringify(await WB.evaluate(() => state.room))).not.toContain(`"playerId":"${A.pid}","streak"`);
     await expect(block(A)).toBeDisabled();
