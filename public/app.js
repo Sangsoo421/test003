@@ -729,7 +729,8 @@ function renderChoice(room, self) {
     btn.appendChild(el('span', s.name, 'skill-name'));
     // 설명 한 줄, 기 한 줄 (좁은 화면에서도 단어 중간에서 줄이 바뀌지 않게)
     btn.appendChild(el('span', s.effect, 'skill-effect'));
-    btn.appendChild(el('span', lacking ? `🔒 기 ${s.cost}개 필요` : `기 ${s.cost}`, 'skill-cost'));
+    // 기가 드는 기술만 "기 N개 필요" (모자라면 🔒). 기 0인 아·막은 이 줄이 없다.
+    if (s.cost > 0) btn.appendChild(el('span', `${lacking ? '🔒 ' : ''}기 ${s.cost}개 필요`, 'skill-cost'));
     btn.addEventListener('click', () => {
       state.pick = { round: room.round, skill: s.name, targetId: s.attack ? pick.targetId : null };
       renderRound(state.room);
