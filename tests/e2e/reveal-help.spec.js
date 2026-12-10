@@ -11,8 +11,8 @@ test('@smoke 내 결과 한 줄: 맞은 사람·맞힌 사람·막은 사람·�
   await expect(B.locator('#my-result')).toHaveClass(/is-out/);
   await expect(B.locator('#my-result-main')).toHaveText("😵 선강사업부님의 '파'에 맞아 아웃!");
   await expect(A.locator('#my-result-main')).toHaveText('💥 압연사업부님을 맞혔어요!');
-  await expect(C.locator('#my-result-main')).toHaveText('😌 아무도 나를 노리지 않았어요');
-  await expect(C.locator('#my-result-details')).toContainText("내 '파'를 품질사업부님이 막았어요");
+  // 아무도 날 노리지 않았으면 내 공격이 어떻게 됐는지가 제목
+  await expect(C.locator('#my-result-main')).toHaveText("🛡️ 내 '파'를 품질사업부님이 막았어요");
   await expect(D.locator('#my-result-main')).toHaveText('🛡️ 공격을 막아 살아남았어요!');
   await expect(D.locator('#my-result-details')).toContainText("정비기술센터님의 '파'를 막았어요");
 
@@ -21,6 +21,8 @@ test('@smoke 내 결과 한 줄: 맞은 사람·맞힌 사람·막은 사람·�
   await expect(B.locator('#arena-lines .arrow')).toHaveCount(2);
   await expect(B.locator('#arena-lines .arrow-hit .arrow-icon')).toHaveText('💥');
   await expect(B.locator('#arena-lines .arrow-blocked .arrow-icon')).toHaveText('🛡️');
+  await expect(B.locator('#arena-lines .arrow-blocked')).toHaveClass(/arrow-failed/); // 실패한 공격은 점선
+  await expect(B.locator('#arena-lines .arrow-hit')).not.toHaveClass(/arrow-failed/);
 
   // 아웃되어 다음 라운드에 참가하지 않으면 내 결과는 보이지 않는다
   await game.next(A, players);
@@ -29,6 +31,23 @@ test('@smoke 내 결과 한 줄: 맞은 사람·맞힌 사람·막은 사람·�
   await expect(B.locator('#my-result')).toBeHidden();
   await expect(C.locator('#my-result-main')).toHaveText('⚡ 서로 상쇄돼 무사해요!');
   await expect(C.locator('#arena-lines .arrow-clash')).toHaveCount(1); // 상쇄는 선 하나
+});
+
+test("내 결과: '에'를 '순'으로 피하면 공격한 쪽은 '피했어요', 피한 쪽은 '피해 살아남았어요', 화살표에 💨", async ({ game }) => {
+  const { host: A, players } = await game.lobby(3);
+  const [, B, C] = players;
+  await game.start(players);
+  await game.charge(A, players, players, 2);
+  await game.round(A, [[A, '에', B], [B, '순'], [C, '아']], players);
+  await expect(A.locator('#my-result-main')).toHaveText("💨 내 '에'를 압연사업부님이 피했어요");
+  await expect(B.locator('#my-result-main')).toHaveText('💨 공격을 피해 살아남았어요!');
+  await expect(B.locator('#my-result-details')).toContainText("선강사업부님의 '에'를 피했어요");
+  await expect(C.locator('#my-result-main')).toHaveText('😌 아무도 나를 노리지 않았어요');
+  for (const p of players) {
+    await expect(p.locator(`#arena-cards [data-player="${A.pid}"] .reveal-target`)).toHaveText('→ 압연');
+    await expect(p.locator(`#arena-cards [data-player="${B.pid}"] .impact-from`)).toHaveText('← 선강의 에');
+    await expect(p.locator('#arena-lines .arrow-dodged .arrow-icon')).toHaveText('💨');
+  }
 });
 
 test('결과 화면: 시간이 지나도 넘어가지 않고 진행자가 넘길 때까지 떠 있음, 다시 보기·요약 상자 없음', async ({ game }) => {
@@ -131,4 +150,20 @@ test("공격 연출: 나를 겨눈 '에'에 먹힌 '파'는 상대까지 못 가
   expect(Math.abs(ey - (a.y - b.y))).toBeLessThan(3);
   const r = await A.evaluate(() => state.room.lastResult);
   expect(r.attacks.find((x) => x.skill === '파').outcome).toBe('overpowered');
+
+  // 결과 화살표: 성공한 '에'는 실선으로 대상까지(화살촉), 먹힌 '파'는 점선으로 가운데까지만(❌, 화살촉 없음)
+  await B.waitForFunction(() => state.reveal.phase === 'done', null, { polling: 30 });
+  const hit = B.locator('#arena-lines .arrow-hit');
+  const eaten = B.locator('#arena-lines .arrow-overpowered');
+  await expect(hit).not.toHaveClass(/arrow-failed/);
+  await expect(hit.locator('.arrow-head')).toHaveCount(1);
+  expect(await hit.locator('path').evaluate((n) => getComputedStyle(n).strokeDasharray)).toBe('none');
+  await expect(eaten).toHaveClass(/arrow-failed/);
+  await expect(eaten.locator('.arrow-icon')).toHaveText('❌');
+  await expect(eaten.locator('.arrow-head')).toHaveCount(0);
+  expect(await eaten.locator('path').evaluate((n) => getComputedStyle(n).strokeDasharray)).not.toBe('none');
+  // 먹힌 '파'의 끝은 두 카드 사이 (대상 카드까지 가지 않음)
+  const eatenLen = await eaten.locator('path').evaluate((n) => n.getTotalLength());
+  const hitLen = await hit.locator('path').evaluate((n) => n.getTotalLength());
+  expect(eatenLen).toBeLessThan(hitLen * 0.6);
 });

@@ -1293,7 +1293,9 @@ function drawArrows(result) {
     const ux = dx / len;
     const uy = dy / len;
     const color = ARROW_COLOR[atk.outcome] || 'var(--text)';
-    const g = svg('g', { class: `arrow arrow-${atk.outcome}` });
+    // 성공한 공격(명중)은 실선, 실패한 공격(막힘·피함·상쇄·밀림·흡수)은 점선
+    const failed = atk.outcome !== 'hit';
+    const g = svg('g', { class: `arrow arrow-${atk.outcome}${failed ? ' arrow-failed' : ''}` });
     if (atk.outcome === 'clash') {
       const pair = [atk.attackerId, atk.targetId].sort().join('|');
       if (drawnClash.has(pair)) continue;
@@ -1316,6 +1318,15 @@ function drawArrows(result) {
     const ty = b.y - cy;
     const tl = Math.hypot(tx, ty) || 1;
     const { x: ex, y: ey } = edgePoint(rb, -tx / tl, -ty / tl);
+    if (atk.outcome === 'overpowered') {
+      // '에'에 먹힌 '파'는 대상까지 가지 못한다: 곡선의 가운데(두 공격이 만난 곳)에서 멈추고 ❌
+      const mx = 0.25 * sx + 0.5 * cx + 0.25 * ex;
+      const my = 0.25 * sy + 0.5 * cy + 0.25 * ey;
+      g.appendChild(svg('path', { d: `M ${sx} ${sy} Q ${(sx + cx) / 2} ${(sy + cy) / 2} ${mx} ${my}`, stroke: color }));
+      appendArrowLabel(g, mx, my, '❌', color);
+      layer.appendChild(g);
+      continue;
+    }
     g.appendChild(svg('path', { d: `M ${sx} ${sy} Q ${cx} ${cy} ${ex} ${ey}`, stroke: color }));
     // 화살촉
     const hx = tx / tl;
@@ -1325,8 +1336,8 @@ function drawArrows(result) {
     const p2 = `${ex - hx * size - hy * size * 0.6},${ey - hy * size + hx * size * 0.6}`;
     const p3 = `${ex - hx * size + hy * size * 0.6},${ey - hy * size - hx * size * 0.6}`;
     g.appendChild(svg('polygon', { points: `${p1} ${p2} ${p3}`, fill: color, class: 'arrow-head' }));
-    // 결과 아이콘: 곡선의 70% 지점 (대상 쪽)
-    const t = 0.7;
+    // 결과 아이콘: 곡선의 가운데쯤. 카드가 가까워도 화살촉이 아이콘에 가려지지 않게 한다.
+    const t = 0.45;
     const lx = (1 - t) * (1 - t) * sx + 2 * (1 - t) * t * cx + t * t * ex;
     const ly = (1 - t) * (1 - t) * sy + 2 * (1 - t) * t * cy + t * t * ey;
     appendArrowLabel(g, lx, ly, IMPACT_LABEL[atk.outcome].split(' ')[0], color);
@@ -1401,7 +1412,14 @@ function myResult(result, myId) {
     main = '⚡ 서로 상쇄돼 무사해요!';
   } else if (incoming.length) {
     tone = 'safe';
-    main = '🛡️ 공격을 막아 살아남았어요!';
+    // '순'으로 피했으면 '피해', '막'으로 막았으면 '막아' (둘 다면 '막고 피해')
+    const dodged = incoming.some((a) => a.outcome === 'dodged');
+    const guarded = incoming.some((a) => a.outcome !== 'dodged');
+    main = dodged && guarded ? '🛡️ 공격을 막고 피해 살아남았어요!' : dodged ? '💨 공격을 피해 살아남았어요!' : '🛡️ 공격을 막아 살아남았어요!';
+  } else if (outgoing.length) {
+    // 아무도 나를 노리지 않았고 내 공격은 빗나감: 내 공격이 어떻게 됐는지를 크게 (아래 줄에서는 뺀다)
+    tone = 'calm';
+    main = null;
   } else {
     tone = 'calm';
     main = '😌 아무도 나를 노리지 않았어요';
@@ -1418,8 +1436,11 @@ function myResult(result, myId) {
       overpowered: `🔥 내 ${s}가 ${t}의 '에'에 밀렸어요`,
       absorbed: `🌕 내 ${s}가 ${t}의 원기옥에 흡수됐어요`,
     }[a.outcome];
-    if (line) details.push(line);
+    if (!line) continue;
+    if (main === null) main = line;
+    else details.push(line);
   }
+  if (main === null) main = '😌 아무도 나를 노리지 않았어요';
   for (const a of incoming) {
     if (a.skill === ULTIMATE || a.outcome === 'hit' || a.outcome === 'clash') continue; // 위에서 이미 말함
     const f = `${nameOf(a.attackerId)}님`;
