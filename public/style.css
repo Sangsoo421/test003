@@ -1129,6 +1129,14 @@ legend {
   color: var(--c);
 }
 
+.skill-btn .skill-effect {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  word-break: keep-all;
+}
+
 .skill-btn .skill-cost {
   font-size: var(--fs-xs);
   color: var(--text-muted);

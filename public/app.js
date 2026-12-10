@@ -43,11 +43,11 @@ const STORAGE_RULES_SEEN = 'dbg.rulesSeen';
 
 // 서버 server/judge.js의 SKILLS와 같은 값 (화면 표시용. 판정과 검증은 서버가 한다)
 const SKILLS = [
-  { name: '아', icon: '🔆', cost: 0, attack: false, effect: '기 +1' },
-  { name: '막', icon: '🛡️', cost: 0, attack: false, effect: '파를 막음' },
-  { name: '파', icon: '💥', cost: 1, attack: true, effect: '1명 공격' },
-  { name: '에', icon: '🔥', cost: 3, attack: true, effect: '강한 공격' },
-  { name: '순', icon: '💨', cost: 1, attack: false, effect: '파·에 피함' },
+  { name: '아', icon: '🔆', cost: 0, attack: false, effect: '기 +1 모으기' },
+  { name: '막', icon: '🛡️', cost: 0, attack: false, effect: '파 방어하기' },
+  { name: '파', icon: '💥', cost: 1, attack: true, effect: '공격하기' },
+  { name: '에', icon: '🔥', cost: 3, attack: true, effect: '강력한 공격하기' },
+  { name: '순', icon: '💨', cost: 1, attack: false, effect: '모든 공격 회피하기' },
   { name: '원', icon: '🌕', cost: 5, attack: false, ultimate: true, effect: '나 빼고 전원 아웃' },
 ];
 const ULTIMATE = '원';
@@ -727,7 +727,9 @@ function renderChoice(room, self) {
     btn.setAttribute('aria-pressed', String(pick.skill === s.name));
     btn.appendChild(el('span', s.icon, 'skill-icon')).setAttribute('aria-hidden', 'true');
     btn.appendChild(el('span', s.name, 'skill-name'));
-    btn.appendChild(el('span', lacking ? `🔒 기 ${s.cost}개 필요` : `기 ${s.cost} · ${s.effect}`, 'skill-cost'));
+    // 설명 한 줄, 기 한 줄 (좁은 화면에서도 단어 중간에서 줄이 바뀌지 않게)
+    btn.appendChild(el('span', s.effect, 'skill-effect'));
+    btn.appendChild(el('span', lacking ? `🔒 기 ${s.cost}개 필요` : `기 ${s.cost}`, 'skill-cost'));
     btn.addEventListener('click', () => {
       state.pick = { round: room.round, skill: s.name, targetId: s.attack ? pick.targetId : null };
       renderRound(state.room);
