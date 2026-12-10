@@ -43,13 +43,12 @@ const STORAGE_RULES_SEEN = 'dbg.rulesSeen';
 
 // 서버 server/judge.js의 SKILLS와 같은 값 (화면 표시용. 판정과 검증은 서버가 한다)
 const SKILLS = [
-  { name: '아', icon: '🔆', cost: 0, attack: false, effect: '기 +1' },
-  { name: '막', icon: '🛡️', cost: 0, attack: false, effect: '파를 막음' },
-  { name: '파', icon: '💥', cost: 1, attack: true, effect: '1명 공격' },
-  { name: '에', icon: '🔥', cost: 3, attack: true, effect: '강한 공격' },
-  { name: '순', icon: '💨', cost: 1, attack: false, effect: '파·에 피함' },
-  { name: '순파', icon: '🌀', cost: 2, attack: true, effect: '순을 공격' },
-  { name: '원', icon: '🌕', cost: 5, attack: false, ultimate: true, effect: '원기옥! 나 빼고 전원 아웃' },
+  { name: '아', icon: '🔆', cost: 0, attack: false, effect: '기 +1 모으기' },
+  { name: '막', icon: '🛡️', cost: 0, attack: false, effect: '파 방어하기' },
+  { name: '파', icon: '💥', cost: 1, attack: true, effect: '공격하기' },
+  { name: '에', icon: '🔥', cost: 3, attack: true, effect: '강력한 공격하기' },
+  { name: '순', icon: '💨', cost: 1, attack: false, effect: '모든 공격 회피하기' },
+  { name: '원', icon: '🌕', cost: 5, attack: false, ultimate: true, effect: '나 빼고 전원 아웃' },
 ];
 const ULTIMATE = '원';
 const SKILL_BY_NAME = Object.fromEntries(SKILLS.map((s) => [s.name, s]));
@@ -60,7 +59,6 @@ const OUTCOME_TEXT = {
   dodged: '피함',
   clash: '상쇄',
   overpowered: "'에'에 밀림",
-  no_effect: '효과 없음',
   absorbed: '원기옥에 흡수',
 };
 
@@ -71,7 +69,6 @@ const IMPACT_LABEL = {
   dodged: '💨 피함',
   clash: '⚡ 상쇄',
   overpowered: '🔥 파를 이김',
-  no_effect: '· 효과 없음',
   absorbed: '🌕 흡수',
 };
 
@@ -730,7 +727,9 @@ function renderChoice(room, self) {
     btn.setAttribute('aria-pressed', String(pick.skill === s.name));
     btn.appendChild(el('span', s.icon, 'skill-icon')).setAttribute('aria-hidden', 'true');
     btn.appendChild(el('span', s.name, 'skill-name'));
-    btn.appendChild(el('span', lacking ? `🔒 기 ${s.cost}개 필요` : `기 ${s.cost} · ${s.effect}`, 'skill-cost'));
+    // 설명 한 줄, 기 한 줄 (좁은 화면에서도 단어 중간에서 줄이 바뀌지 않게)
+    btn.appendChild(el('span', s.effect, 'skill-effect'));
+    btn.appendChild(el('span', lacking ? `🔒 기 ${s.cost}개 필요` : `기 ${s.cost}`, 'skill-cost'));
     btn.addEventListener('click', () => {
       state.pick = { round: room.round, skill: s.name, targetId: s.attack ? pick.targetId : null };
       renderRound(state.room);
@@ -908,7 +907,7 @@ function launchProjectiles(result, duration) {
     const end = atk.outcome === 'clash' ? { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 } : to;
     const dot = el('div', undefined, 'projectile');
     dot.dataset.skill = atk.skill;
-    dot.style.setProperty('--c', `var(--skill-${{ 파: 'pa', 에: 'e', 순파: 'sunpa' }[atk.skill]})`);
+    dot.style.setProperty('--c', `var(--skill-${{ 파: 'pa', 에: 'e' }[atk.skill]})`);
     dot.style.left = `${from.x}px`;
     dot.style.top = `${from.y}px`;
     fx.appendChild(dot);
@@ -1039,7 +1038,7 @@ function actionText(action) {
 }
 
 // 맞은 카드에 대표로 보여 줄 결과 (가장 중요한 것 하나)
-const IMPACT_PRIORITY = ['hit', 'absorbed', 'clash', 'dodged', 'blocked', 'overpowered', 'no_effect'];
+const IMPACT_PRIORITY = ['hit', 'absorbed', 'clash', 'dodged', 'blocked', 'overpowered'];
 
 function renderArena(room) {
   const result = room.lastResult;
@@ -1184,7 +1183,6 @@ const ARROW_COLOR = {
   dodged: 'var(--skill-sun)',
   clash: 'var(--accent)',
   overpowered: 'var(--accent)',
-  no_effect: 'var(--text-muted)',
   absorbed: 'var(--accent)',
 };
 
@@ -1341,7 +1339,6 @@ function myResult(result, myId) {
       dodged: `💨 내 ${s}를 ${t}이 피했어요`,
       clash: `⚡ 내 ${s}와 ${t}의 ${s}가 서로 상쇄됐어요`,
       overpowered: `🔥 내 ${s}가 ${t}의 '에'에 밀렸어요`,
-      no_effect: `🌀 내 ${s}는 ${t}에게 효과가 없었어요 ('순'을 쓴 사람만 아웃)`,
       absorbed: `🌕 내 ${s}가 ${t}의 원기옥에 흡수됐어요`,
     }[a.outcome];
     if (line) details.push(line);
@@ -1354,7 +1351,6 @@ function myResult(result, myId) {
       blocked: `🛡️ ${f}의 ${s}를 막았어요`,
       dodged: `💨 ${f}의 ${s}를 피했어요`,
       overpowered: `🔥 ${f}의 ${s}를 내 '에'로 이겨냈어요`,
-      no_effect: `😌 ${f}의 ${s}는 효과가 없었어요`,
       absorbed: `🌕 ${f}의 ${s}를 원기옥이 흡수했어요`,
     }[a.outcome];
     if (line) details.push(line);

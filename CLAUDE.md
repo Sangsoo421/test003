@@ -45,7 +45,7 @@ Server code has three layers. Keep the first two free of sockets and timers so t
 - **`server/judge.js`:** pure rules. `judge()` resolves one round, and `validateAction()` checks a single choice.
   - `SKILLS` is a frozen object with no prototype. Always read skill names through `parseSkill()` / `parseAction()`: they require a string, apply NFC normalization and trim, and accept only names `SKILLS` itself defines. This stops names like `__proto__` from passing.
   - Inside `judge()`, an unknown skill falls back to '막' (cost 0).
-  - **'원' (원기옥, added after the PRD):** cost 5, no target (`ultimate: true`, `attack: false`). It eliminates every other alive player, whatever they chose. A '파', '에' or '순파' aimed at a '원' user gets outcome `absorbed`, so the user survives. Two or more '원' users eliminate each other and everyone else, so the round is a draw. `judge()` adds one `{ skill: '원', outcome: 'hit' }` attack per caster per victim.
+  - **'원' (원기옥, added after the PRD):** cost 5, no target (`ultimate: true`, `attack: false`). It eliminates every other alive player, whatever they chose. A '파' or '에' aimed at a '원' user gets outcome `absorbed`, so the user survives. Two or more '원' users eliminate each other and everyone else, so the round is a draw. `judge()` adds one `{ skill: '원', outcome: 'hit' }` attack per caster per victim.
   - `safeKi()` treats a corrupt ki value as 0.
 - **`server/game.js`:** round flow (start, submit and cancel, reveal or force, next round, back to lobby, ranking). It changes the room object and returns `{ ok }` or `{ error }`. It stores only the normalized action, never the raw request.
 - **`server/rooms.js`:** the room registry, joining (division, avatar, 8-player and 50-spectator checks), host transfer, and `publicState()`.
@@ -105,7 +105,7 @@ How the pieces fit:
 - **Deploying to the internet:** `render.yaml` (Render Blueprint) runs `npm ci --omit=dev` and `node server/index.js`, with `/healthz` as the health check. Rooms live in memory, so run exactly one instance; a restart drops every room. `MAX_ROOMS` (default 500) caps room creation, and Socket.IO's `maxHttpBufferSize` is 16 KB.
 - **Features that need a secure context:** phones reach the server over plain `http://<LAN IP>`, which is not a secure context. Don't use `crypto.randomUUID` or rely on `navigator.clipboard`; use `getRandomValues` and the `execCommand('copy')` fallback, as `app.js` already does.
 - **Absolute asset paths:** `public/index.html` loads `/style.css`, `/avatar-data.js`, `/audio.js` and `/app.js` by absolute path, because the same page is also served at `/room/:code`.
-- **`SKILLS` is defined twice,** in `server/judge.js` and in `public/app.js`, which uses it for display only. Change both together. Both mark '원' with `ultimate: true`; on the client that makes it a full-width gold button (`.skill-btn-ultimate`) and hides the target picker.
+- **`SKILLS` is defined twice,** in `server/judge.js` and in `public/app.js`, which uses it for display only. Change both together. Both mark '원' with `ultimate: true`; on the client that makes it a gold button (`.skill-btn-ultimate`, same size as the others, in 순파's old slot) and hides the target picker. Each skill button shows the short `effect` (`.skill-effect`, e.g. '기 +1 모으기', '모든 공격 회피하기') on one line and the ki cost (`.skill-cost`) on the next.
 - **Avatars:** `scripts/generate-avatars.js` generates `public/avatars/char-XX.svg` and `public/avatar-data.js` (the global `AVATARS`, with names). Don't edit the output; change the script and rerun it. Keep the characters original: no spiky hair and no orange gi.
 - **Music (`public/audio.js`, global `Sound`):** all sound is synthesized with the Web Audio API, with no audio files. The `AudioContext` is created on the first `pointerdown` or `keydown` (F-33). `STATUS_TRACK` in `app.js` picks the track for each room status. The on/off setting is stored in `localStorage` as `dbg.music`. Sound effects are in `SFX`; '원' uses `genkiCharge`, `genkiLaunch` and `genkiBoom` instead of the usual attack sounds.
 - **Font:** the server serves the Pretendard font from `node_modules/pretendard` at `/fonts/pretendard`, so it works on a Wi-Fi network with no internet. Record any new asset in `CREDITS.md`.
@@ -130,7 +130,7 @@ How the pieces fit:
   - An attack spends its ki even if it is blocked.
   - '파' and '에' cancel each other only when the two players aimed at each other.
   - '에' does not defend against a '파' from anyone other than the player it targets.
-  - '순파' eliminates only a player who used '순', and does nothing to anyone else.
+  - **There is no '순파' (removed in PRD v0.6).** `SKILLS` is 아·막·파·에·순·원, in that order, and '원' takes 순파's old slot on the skill grid (end of the second row, same size as the others). '순' dodges both '파' and '에'; only '원' gets through it. A '순파' request is rejected as an unknown skill.
   - Attacks are simultaneous: an attacker eliminated in the same round still lands their attack.
   - If everyone left is eliminated in the same round, the game is a draw.
   - '원' cannot be blocked or dodged, absorbs attacks aimed at its user, and two '원' in one round means everyone is out (draw).

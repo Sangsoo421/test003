@@ -28,7 +28,6 @@
   --skill-pa: #ff9d2e;
   --skill-e: #ff6b9a;
   --skill-sun: #4ee6c1;
-  --skill-sunpa: #b18cff;
   --skill-won: #ffe066; /* 원기옥: 금빛 */
 
   /* 글꼴 */
@@ -701,10 +700,6 @@ legend {
   --c: var(--skill-sun);
 }
 
-[data-skill="순파"] {
-  --c: var(--skill-sunpa);
-}
-
 [data-skill="원"] {
   --c: var(--skill-won);
 }
@@ -1134,6 +1129,14 @@ legend {
   color: var(--c);
 }
 
+.skill-btn .skill-effect {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  word-break: keep-all;
+}
+
 .skill-btn .skill-cost {
   font-size: var(--fs-xs);
   color: var(--text-muted);
@@ -1162,19 +1165,11 @@ legend {
   border-style: dashed;
 }
 
-/* 원기옥 버튼: 한 줄 전체, 금빛으로 맥동 */
+/* 원기옥 버튼: 순파가 있던 자리(둘째 줄 끝)에 다른 기술과 같은 크기로, 금빛으로 맥동 (v0.6) */
 .skill-btn-ultimate {
-  grid-column: 1 / -1;
-  flex-direction: row;
-  gap: var(--sp-2);
-  min-height: 64px;
   background:
     radial-gradient(circle at 15% 50%, rgb(255 224 102 / 28%), transparent 45%),
     linear-gradient(120deg, #2a2350, #3b2a12);
-}
-
-.skill-btn-ultimate .skill-icon {
-  font-size: 2rem;
 }
 
 .skill-btn-ultimate:not(:disabled) {
@@ -1558,11 +1553,6 @@ legend {
   color: #2a1f00;
 }
 
-.impact-no_effect {
-  background: var(--surface-3);
-  color: var(--text);
-}
-
 .arena-card.is-hit .avatar {
   animation: shake 0.4s;
 }
@@ -1631,10 +1621,6 @@ legend {
   width: 40px;
   height: 40px;
   margin: -20px 0 0 -20px;
-}
-
-.projectile[data-skill="순파"] {
-  border-radius: 30%;
 }
 
 /* ---------- 원기옥 연출 ---------- */

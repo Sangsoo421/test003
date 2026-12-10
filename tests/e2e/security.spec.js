@@ -29,7 +29,8 @@ test.describe('서버 검증: 화면을 거치지 않은 소켓 요청', () => {
     await game.start(players);
     const cases = [
       [{ round: 1, skill: '에', targetId: B.pid }, '기가 모자'],
-      [{ round: 1, skill: '순파', targetId: B.pid }, '기가 모자'],
+      [{ round: 1, skill: '원' }, '기가 모자'],
+      [{ round: 1, skill: '순파', targetId: B.pid }, '없는 기술'],
       [{ round: 1, skill: '파', targetId: A.pid }, '자기 자신'],
       [{ round: 1, skill: '파', targetId: 'nobody-0000' }, '살아 있는'],
       [{ round: 1, skill: '파' }, '대상'],

@@ -11,7 +11,13 @@ test.describe('F-11 ~ F-14 기술 고르기', () => {
       expect(await p.ki()).toBe(1);
       await expect(p.locator('.skill-btn[data-skill="에"]')).toBeDisabled();
       await expect(p.locator('.skill-btn[data-skill="에"]')).toContainText('기 3개 필요');
-      await expect(p.locator('.skill-btn[data-skill="순파"]')).toContainText('기 2개 필요');
+      await expect(p.locator('.skill-btn[data-skill="원"]')).toContainText('기 5개 필요');
+      // 순파는 없고, 원이 순파 자리(순 다음, 둘째 줄 끝)에 다른 버튼과 같은 크기로
+      expect(await p.locator('.skill-btn').evaluateAll((bs) => bs.map((b) => b.dataset.skill))).toEqual(['아', '막', '파', '에', '순', '원']);
+      const sun = await p.locator('.skill-btn[data-skill="순"]').boundingBox();
+      const won = await p.locator('.skill-btn[data-skill="원"]').boundingBox();
+      expect(Math.abs(won.y - sun.y)).toBeLessThan(2);
+      expect(Math.abs(won.width - sun.width)).toBeLessThan(2);
       for (const s of ['아', '막', '파', '순']) await expect(p.locator(`.skill-btn[data-skill="${s}"]`)).toBeEnabled();
     }
   });
