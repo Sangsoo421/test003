@@ -1189,6 +1189,20 @@ legend {
   font-weight: 700;
 }
 
+/* '막' 연속 사용으로 잠김 (v0.8): 기 부족(점선·회색)과 구분되게 실선 테두리·빗금·덜 흐리게 */
+.skill-btn.is-resting:disabled {
+  opacity: 0.72;
+  filter: grayscale(0.4);
+  border-style: solid;
+  border-color: var(--danger);
+  background: repeating-linear-gradient(-45deg, var(--surface), var(--surface) 8px, rgb(255 107 122 / 14%) 8px, rgb(255 107 122 / 14%) 16px);
+}
+
+.skill-btn.is-resting .skill-streak {
+  color: var(--danger);
+  font-weight: 700;
+}
+
 .target-buttons {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

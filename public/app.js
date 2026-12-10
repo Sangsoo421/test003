@@ -724,7 +724,7 @@ function renderTeamBlock(room, self) {
   const locked = team.streak >= MAX_BLOCK_STREAK;
   box.replaceChildren(
     el('strong', `🛡️ ${rep.nickname}`),
-    document.createTextNode(` 막 연속 사용 ${team.streak}/${MAX_BLOCK_STREAK}${locked ? ' · 🔒 이번 라운드 막 못 씀' : ''}`),
+    document.createTextNode(` 막기 연속 사용 ${team.streak}/${MAX_BLOCK_STREAK}${locked ? ' ⏸️' : ''}`),
   );
 }
 
@@ -743,7 +743,9 @@ function renderChoice(room, self) {
     // '막'은 연속 MAX_BLOCK_STREAK번까지만 (본인 횟수만 서버가 알려 준다)
     const streak = s.name === '막' ? room.myBlockStreak || 0 : 0;
     const streakLocked = s.name === '막' && streak >= MAX_BLOCK_STREAK;
-    if (lacking || streakLocked) btn.classList.add('is-lacking');
+    if (lacking) btn.classList.add('is-lacking');
+    // 연속 사용으로 잠긴 '막'은 기 부족과 다르게 보이게 (빗금·실선 테두리·⏸️)
+    else if (streakLocked) btn.classList.add('is-resting');
     btn.disabled = lacking || streakLocked || decided;
     btn.setAttribute('aria-pressed', String(pick.skill === s.name));
     btn.appendChild(el('span', s.icon, 'skill-icon')).setAttribute('aria-hidden', 'true');
@@ -753,7 +755,7 @@ function renderChoice(room, self) {
     // 기가 드는 기술만: 쓸 수 있으면 "기 N개 소모", 모자라면 "🔒 기 N개 필요". 기 0인 아·막은 이 줄이 없다.
     if (s.cost > 0) btn.appendChild(el('span', lacking ? `🔒 기 ${s.cost}개 필요` : `기 ${s.cost}개 소모`, 'skill-cost'));
     if (s.name === '막') {
-      btn.appendChild(el('span', `${streakLocked ? '🔒 ' : ''}연속 사용 ${streak}/${MAX_BLOCK_STREAK}`, 'skill-streak'));
+      btn.appendChild(el('span', `${streakLocked ? '⏸️ ' : ''}연속 사용 ${streak}/${MAX_BLOCK_STREAK}`, 'skill-streak'));
     }
     btn.addEventListener('click', () => {
       state.pick = { round: room.round, skill: s.name, targetId: s.attack ? pick.targetId : null };
