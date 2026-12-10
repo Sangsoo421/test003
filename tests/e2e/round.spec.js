@@ -59,6 +59,41 @@ test.describe('F-11 ~ F-14 기술 고르기', () => {
   });
 });
 
+test.describe("PRD v0.8 '막' 연속 2번까지", () => {
+  test("막 버튼에 본인 연속 사용 횟수(N/2), 2/2면 비활성, 다른 기술을 쓰면 0/2", async ({ game }) => {
+    const { code, host: A, players } = await game.lobby(2);
+    const [, B] = players;
+    // 관전자: A의 사업부를 고른 사람은 A의 횟수를, B의 사업부를 고른 사람은 B의 횟수만 본다
+    const WA = await game.player('관전A');
+    await WA.watch(code, A.nickname);
+    const WB = await game.player('관전B');
+    await WB.watch(code, B.nickname);
+    await game.start(players);
+    const block = (p) => p.locator('.skill-btn[data-skill="막"]');
+    await expect(block(A).locator('.skill-streak')).toHaveText('연속 사용 0/2');
+    await expect(WA.locator('#team-block')).toContainText('막 연속 사용 0/2');
+    for (const n of [1, 2]) {
+      await game.round(A, [[A, '막'], [B, '아']], players);
+      await game.next(A, players);
+      await expect(block(A).locator('.skill-streak')).toHaveText(n === 2 ? '🔒 연속 사용 2/2' : `연속 사용 ${n}/2`);
+      await expect(block(B).locator('.skill-streak')).toHaveText('연속 사용 0/2'); // 남의 횟수는 안 보임
+      await expect(WA.locator('#team-block')).toContainText(`막 연속 사용 ${n}/2`);
+      await expect(WB.locator('#team-block')).toContainText('막 연속 사용 0/2');
+    }
+    await expect(WA.locator('#team-block')).toContainText('이번 라운드 막 못 씀');
+    for (const p of players) await expect(p.locator('#team-block')).toBeHidden();
+    expect(JSON.stringify(await WB.evaluate(() => state.room))).not.toContain(`"playerId":"${A.pid}","streak"`);
+    await expect(block(A)).toBeDisabled();
+    expect((await A.emitAck('round:submit', { round: await A.evaluate(() => state.room.round), skill: '막' })).ok).toBe(false);
+    // B가 받은 상태에는 A의 연속 횟수가 없다
+    expect(JSON.stringify(await B.evaluate(() => state.room.players))).not.toContain('Streak');
+    await game.round(A, [[A, '아'], [B, '아']], players);
+    await game.next(A, players);
+    await expect(block(A)).toBeEnabled();
+    await expect(block(A).locator('.skill-streak')).toHaveText('연속 사용 0/2');
+  });
+});
+
 test.describe('F-15 공정성: 공개 전 선택 비공개', () => {
   test('@smoke F-15 공개 전에는 다른 사람의 선택이 어떤 프레임에도 실려 오지 않음', async ({ game }) => {
     const { host: A, players } = await game.lobby(3);

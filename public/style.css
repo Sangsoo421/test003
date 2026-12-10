@@ -1137,7 +1137,8 @@ legend {
   word-break: keep-all;
 }
 
-.skill-btn .skill-cost {
+.skill-btn .skill-cost,
+.skill-btn .skill-streak {
   font-size: var(--fs-xs);
   color: var(--text-muted);
 }
@@ -1182,7 +1183,8 @@ legend {
   }
 }
 
-.skill-btn.is-lacking .skill-cost {
+.skill-btn.is-lacking .skill-cost,
+.skill-btn.is-lacking .skill-streak {
   color: var(--text);
   font-weight: 700;
 }

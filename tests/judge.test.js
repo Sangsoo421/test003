@@ -290,3 +290,11 @@ test('원기옥: 판정에 넘어온 대상은 무시', () => {
   assert.equal(r.actions[0].targetId, null);
   assert.deepEqual(r.eliminated, ['B']);
 });
+
+test("v0.8: '막'은 연속 2번까지 (blockStreak 2면 거부, 잘못된 값은 0으로)", () => {
+  const alive = [{ id: 'A', ki: 0 }, { id: 'B', ki: 0 }];
+  assert.equal(validateAction({ id: 'A', ki: 0, blockStreak: 1 }, { skill: '막' }, alive), null);
+  assert.match(validateAction({ id: 'A', ki: 0, blockStreak: 2 }, { skill: '막' }, alive), /연속 2번/);
+  assert.equal(validateAction({ id: 'A', ki: 0, blockStreak: 2 }, { skill: '아' }, alive), null);
+  assert.equal(validateAction({ id: 'A', ki: 0, blockStreak: NaN }, { skill: '막' }, alive), null);
+});

@@ -67,6 +67,13 @@ function resolveAttack(attackerId, skill, defense) {
   return 'hit';
 }
 
+// '막'은 연속 MAX_BLOCK_STREAK번까지만 쓸 수 있다 (PRD v0.8). 다른 기술을 한 번 쓰면 다시 0부터 센다.
+const MAX_BLOCK_STREAK = 2;
+function blockStreak(player) {
+  const n = player && player.blockStreak;
+  return Number.isInteger(n) && n > 0 ? n : 0;
+}
+
 // 선택 하나가 규칙에 맞는지 확인한다. 맞으면 null, 아니면 이유를 돌려준다.
 // player: { id, ki }, alivePlayers: 이번 라운드 생존자 목록
 function validateAction(player, rawAction, alivePlayers) {
@@ -74,6 +81,9 @@ function validateAction(player, rawAction, alivePlayers) {
   if (error) return error;
   const skill = SKILLS[action.skill];
   if (safeKi(player.ki) < skill.cost) return `기가 모자랍니다. (${action.skill}: 기 ${skill.cost}개 필요)`;
+  if (action.skill === '막' && blockStreak(player) >= MAX_BLOCK_STREAK) {
+    return `'막'은 연속 ${MAX_BLOCK_STREAK}번까지만 쓸 수 있습니다.`;
+  }
   const targetId = action.targetId;
   if (!skill.attack) {
     return targetId === null ? null : `'${action.skill}'은 대상을 고르지 않습니다.`;
@@ -135,4 +145,4 @@ function judge(players, actions) {
   };
 }
 
-module.exports = { SKILLS, DEFAULT_SKILL, judge, validateAction, resolveAttack, parseSkill, parseAction, safeKi };
+module.exports = { SKILLS, DEFAULT_SKILL, MAX_BLOCK_STREAK, blockStreak, judge, validateAction, resolveAttack, parseSkill, parseAction, safeKi };

@@ -2,7 +2,7 @@
 
 // 게임 진행 (PRD §3.1, §3.5, F-11~F-28). 방 객체를 직접 바꾸고, 소켓·타이머는 다루지 않는다.
 // 실패하면 { error }, 성공하면 { ok: true }를 돌려준다.
-const { SKILLS, judge, validateAction, parseAction } = require('./judge');
+const { SKILLS, MAX_BLOCK_STREAK, blockStreak, judge, validateAction, parseAction } = require('./judge');
 
 const MIN_PLAYERS = 2;
 const START_KI = 1;
@@ -51,6 +51,7 @@ function startGame(room, { now = Date.now() } = {}) {
     p.submitted = false;
     p.action = null;
     p.eliminatedRound = null;
+    p.blockStreak = 0;
   }
   beginChoosing(room, now);
   room.round = 1;
@@ -129,11 +130,17 @@ function reveal(room, { force = false, now = Date.now() } = {}) {
   const alive = alivePlayers(room);
   const forced = alive.filter((p) => !p.submitted).map((p) => p.id);
   const actions = {};
-  for (const p of alive) if (p.submitted) actions[p.id] = p.action;
+  for (const p of alive) {
+    if (p.submitted) actions[p.id] = p.action;
+    // 고르지 않은 사람은 '막'으로 처리하지만, 이미 '막'을 연속 한도까지 썼다면 '아'로 처리한다.
+    else if (blockStreak(p) >= MAX_BLOCK_STREAK) actions[p.id] = { skill: '아', targetId: null };
+  }
   const result = judge(alive.map((p) => ({ id: p.id, ki: p.ki })), actions);
+  const usedSkill = Object.fromEntries(result.actions.map((a) => [a.playerId, a.skill]));
 
   for (const p of alive) {
     p.ki = result.ki[p.id];
+    p.blockStreak = usedSkill[p.id] === '막' ? blockStreak(p) + 1 : 0;
     p.submitted = false;
     p.action = null;
     if (result.eliminated.includes(p.id)) {
