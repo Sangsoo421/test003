@@ -103,7 +103,7 @@ test.describe('화면별 스크린샷·반응형·접근성', () => {
     await E.choose('파', B);
     await F.choose('파', G);
     await G.choose('파', F);
-    await H.choose('순파', C);
+    await H.choose('파', C);
     // 8명 화면의 전체 스크린샷은 1초 넘게 걸려 0.6초짜리 단계(공격 등)를 놓친다.
     // A의 시계를 멈춰 두고 단계마다 시간을 직접 넘겨, 단계가 바뀌지 않은 상태에서 찍는다.
     await A.clock.install();

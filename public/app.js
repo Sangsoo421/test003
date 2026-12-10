@@ -48,8 +48,7 @@ const SKILLS = [
   { name: '파', icon: '💥', cost: 1, attack: true, effect: '1명 공격' },
   { name: '에', icon: '🔥', cost: 3, attack: true, effect: '강한 공격' },
   { name: '순', icon: '💨', cost: 1, attack: false, effect: '파·에 피함' },
-  { name: '순파', icon: '🌀', cost: 2, attack: true, effect: '순을 공격' },
-  { name: '원', icon: '🌕', cost: 5, attack: false, ultimate: true, effect: '원기옥! 나 빼고 전원 아웃' },
+  { name: '원', icon: '🌕', cost: 5, attack: false, ultimate: true, effect: '나 빼고 전원 아웃' },
 ];
 const ULTIMATE = '원';
 const SKILL_BY_NAME = Object.fromEntries(SKILLS.map((s) => [s.name, s]));
@@ -60,7 +59,6 @@ const OUTCOME_TEXT = {
   dodged: '피함',
   clash: '상쇄',
   overpowered: "'에'에 밀림",
-  no_effect: '효과 없음',
   absorbed: '원기옥에 흡수',
 };
 
@@ -71,7 +69,6 @@ const IMPACT_LABEL = {
   dodged: '💨 피함',
   clash: '⚡ 상쇄',
   overpowered: '🔥 파를 이김',
-  no_effect: '· 효과 없음',
   absorbed: '🌕 흡수',
 };
 
@@ -908,7 +905,7 @@ function launchProjectiles(result, duration) {
     const end = atk.outcome === 'clash' ? { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 } : to;
     const dot = el('div', undefined, 'projectile');
     dot.dataset.skill = atk.skill;
-    dot.style.setProperty('--c', `var(--skill-${{ 파: 'pa', 에: 'e', 순파: 'sunpa' }[atk.skill]})`);
+    dot.style.setProperty('--c', `var(--skill-${{ 파: 'pa', 에: 'e' }[atk.skill]})`);
     dot.style.left = `${from.x}px`;
     dot.style.top = `${from.y}px`;
     fx.appendChild(dot);
@@ -1039,7 +1036,7 @@ function actionText(action) {
 }
 
 // 맞은 카드에 대표로 보여 줄 결과 (가장 중요한 것 하나)
-const IMPACT_PRIORITY = ['hit', 'absorbed', 'clash', 'dodged', 'blocked', 'overpowered', 'no_effect'];
+const IMPACT_PRIORITY = ['hit', 'absorbed', 'clash', 'dodged', 'blocked', 'overpowered'];
 
 function renderArena(room) {
   const result = room.lastResult;
@@ -1184,7 +1181,6 @@ const ARROW_COLOR = {
   dodged: 'var(--skill-sun)',
   clash: 'var(--accent)',
   overpowered: 'var(--accent)',
-  no_effect: 'var(--text-muted)',
   absorbed: 'var(--accent)',
 };
 
@@ -1341,7 +1337,6 @@ function myResult(result, myId) {
       dodged: `💨 내 ${s}를 ${t}이 피했어요`,
       clash: `⚡ 내 ${s}와 ${t}의 ${s}가 서로 상쇄됐어요`,
       overpowered: `🔥 내 ${s}가 ${t}의 '에'에 밀렸어요`,
-      no_effect: `🌀 내 ${s}는 ${t}에게 효과가 없었어요 ('순'을 쓴 사람만 아웃)`,
       absorbed: `🌕 내 ${s}가 ${t}의 원기옥에 흡수됐어요`,
     }[a.outcome];
     if (line) details.push(line);
@@ -1354,7 +1349,6 @@ function myResult(result, myId) {
       blocked: `🛡️ ${f}의 ${s}를 막았어요`,
       dodged: `💨 ${f}의 ${s}를 피했어요`,
       overpowered: `🔥 ${f}의 ${s}를 내 '에'로 이겨냈어요`,
-      no_effect: `😌 ${f}의 ${s}는 효과가 없었어요`,
       absorbed: `🌕 ${f}의 ${s}를 원기옥이 흡수했어요`,
     }[a.outcome];
     if (line) details.push(line);

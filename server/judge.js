@@ -9,8 +9,8 @@ const SKILLS = Object.freeze(Object.assign(Object.create(null), {
   파: Object.freeze({ cost: 1, gain: 0, attack: true }),
   에: Object.freeze({ cost: 3, gain: 0, attack: true }),
   순: Object.freeze({ cost: 1, gain: 0, attack: false }),
-  순파: Object.freeze({ cost: 2, gain: 0, attack: true }),
-  // 원기옥: 대상을 고르지 않고 자신을 뺀 생존자 전원을 아웃시킨다. 일반 공격(파·에·순파)은 흡수한다.
+  // '순파'는 v0.6에서 없앴다. 그 자리(기술 버튼 순서)에 '원'이 들어간다.
+  // 원기옥: 대상을 고르지 않고 자신을 뺀 생존자 전원을 아웃시킨다. 일반 공격(파·에)은 흡수한다.
   원: Object.freeze({ cost: 5, gain: 0, attack: false, ultimate: true }),
 }));
 
@@ -47,30 +47,24 @@ function parseAction(raw) {
 // 공격 하나의 결과
 //   hit         명중 (대상 아웃)
 //   blocked     '막'에 막힘
-//   dodged      '순'·'순파'로 피함
+//   dodged      '순'으로 피함
 //   clash       서로를 겨눈 같은 기술끼리 상쇄
 //   overpowered 대상이 공격자를 겨눈 '에'로 '파'를 이겨냄
-//   no_effect   '순파'가 '순' 이외의 기술을 쓴 대상에게는 효과 없음
 //   absorbed    대상이 쓴 '원'(원기옥)에 흡수됨
 function resolveAttack(attackerId, skill, defense) {
   if (defense.skill === '원') return 'absorbed';
   const aimsBack = defense.targetId === attackerId;
   if (skill === '파') {
     if (defense.skill === '막') return 'blocked';
-    if (defense.skill === '순' || defense.skill === '순파') return 'dodged';
+    if (defense.skill === '순') return 'dodged';
     if (defense.skill === '파' && aimsBack) return 'clash';
     if (defense.skill === '에' && aimsBack) return 'overpowered';
     return 'hit';
   }
-  if (skill === '에') {
-    if (defense.skill === '순' || defense.skill === '순파') return 'dodged';
-    if (defense.skill === '에' && aimsBack) return 'clash';
-    return 'hit';
-  }
-  // 순파: '순'을 쓴 사람만 아웃시킨다.
-  if (defense.skill === '순') return 'hit';
-  if (defense.skill === '순파') return aimsBack ? 'clash' : 'dodged';
-  return 'no_effect';
+  // 에
+  if (defense.skill === '순') return 'dodged';
+  if (defense.skill === '에' && aimsBack) return 'clash';
+  return 'hit';
 }
 
 // 선택 하나가 규칙에 맞는지 확인한다. 맞으면 null, 아니면 이유를 돌려준다.

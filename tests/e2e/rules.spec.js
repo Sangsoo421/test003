@@ -90,36 +90,16 @@ test.describe('§3.4 판정 예시 (브라우저 플레이)', () => {
     expect(r.winnerId).toBe(C.pid);
   });
 
-  test('@smoke 예시 10: 순파는 순을 아웃, 순파를 쓴 사람은 순파를 피함', async ({ game }) => {
+  test("@smoke '순'은 '파'·'에'를 모두 피함 (순파는 없는 기술이라 보내도 거부)", async ({ game }) => {
     const { host: A, players } = await game.lobby(3);
     const [, B, C] = players;
     await game.start(players);
-    await game.charge(A, players, players, 1); // 모두 기 2
-    const r = await game.round(A, [[A, '순파', B], [B, '순'], [C, '순파', A]], players);
-    // A의 순파 → B(순) 명중, C의 순파 → A(순파) 피함
-    expect(r.eliminated).toEqual([B.pid]);
-    expect(r.attacks.find((a) => a.attackerId === C.pid).outcome).toBe('dodged');
-  });
-
-  test('예시 11: 순파 → 아를 쓴 대상은 아무 일 없음', async ({ game }) => {
-    const { host: A, players } = await game.lobby(2);
-    const [, B] = players;
-    await game.start(players);
-    await game.charge(A, players, players, 1);
-    const r = await game.round(A, [[A, '순파', B], [B, '아']], players);
+    await game.charge(A, players, players, 2); // 모두 기 3
+    const bad = await A.emitAck('round:submit', { round: await A.evaluate(() => state.room.round), skill: '순파', targetId: B.pid });
+    expect(bad.ok).toBe(false);
+    const r = await game.round(A, [[A, '에', B], [B, '순'], [C, '파', B]], players);
     expect(r.eliminated).toEqual([]);
-    expect(r.attacks[0].outcome).toBe('no_effect');
-    await expect(A.locator('#summary-list')).toContainText('효과 없음');
-  });
-
-  test('예시 12: 서로를 겨눈 순파는 상쇄', async ({ game }) => {
-    const { host: A, players } = await game.lobby(2);
-    const [, B] = players;
-    await game.start(players);
-    await game.charge(A, players, players, 1);
-    const r = await game.round(A, [[A, '순파', B], [B, '순파', A]], players);
-    expect(r.eliminated).toEqual([]);
-    expect(r.attacks.map((a) => a.outcome)).toEqual(['clash', 'clash']);
+    expect(r.attacks.map((a) => a.outcome)).toEqual(['dodged', 'dodged']);
   });
 });
 
@@ -129,9 +109,9 @@ test.describe('§3.2 기 규칙 (브라우저)', () => {
     const [, B] = players;
     await game.start(players);
     expect(await A.ki()).toBe(1);
-    // 기 1로 에(3)·순파(2)는 못 쓴다
+    // 기 1로 에(3)·원(5)은 못 쓴다
     await expect(A.locator('.skill-btn[data-skill="에"]')).toBeDisabled();
-    await expect(A.locator('.skill-btn[data-skill="순파"]')).toBeDisabled();
+    await expect(A.locator('.skill-btn[data-skill="원"]')).toBeDisabled();
     await game.round(A, [[A, '파', B], [B, '막']], players);
     await game.next(A, players);
     expect(await A.ki()).toBe(0); // 막혔어도 소모

@@ -70,20 +70,14 @@ test('§3.4-9 A: 에→B / B: 아 / C: 파→A → A, B 모두 아웃', () => {
   assert.deepEqual(out(run({ A: ['에', 'B'], B: ['아'], C: ['파', 'A'] })), ['A', 'B']);
 });
 
-test('§3.4-10 A: 순파→B / B: 순 → B 아웃', () => {
-  assert.deepEqual(out(run({ A: ['순파', 'B'], B: ['순'] })), ['B']);
-});
-
-test('§3.4-11 A: 순파→B / B: 아 → 아무도 아웃 안 됨', () => {
-  const r = run({ A: ['순파', 'B'], B: ['아'] });
-  assert.deepEqual(out(r), []);
-  assert.equal(outcomeOf(r, 'A'), 'no_effect');
-});
-
-test('§3.4-12 A: 순파→B / B: 순파→A → 상쇄', () => {
-  const r = run({ A: ['순파', 'B'], B: ['순파', 'A'] });
-  assert.deepEqual(out(r), []);
-  assert.equal(outcomeOf(r, 'A'), 'clash');
+test("v0.6 '순파'는 없는 기술: 검증에서 거부, 판정에서는 '막'으로 처리", () => {
+  assert.equal(SKILLS['순파'], undefined);
+  assert.equal(parseSkill('순파'), null);
+  assert.ok(validateAction({ id: 'A', ki: 5 }, { skill: '순파', targetId: 'B' }, [{ id: 'A', ki: 5 }, { id: 'B', ki: 0 }]));
+  const r = run({ A: ['순파', 'B'], B: ['파', 'A'] }, { A: 5, B: 1 });
+  assert.equal(r.actions.find((a) => a.playerId === 'A').skill, '막');
+  assert.deepEqual(out(r), []); // B의 파는 A의 '막'에 막힘
+  assert.deepEqual(Object.keys(SKILLS), ['아', '막', '파', '에', '순', '원']); // 원이 순파 자리
 });
 
 test('§3.4-13 A: 원 / B: 막 / C: 순 → B, C 아웃, A 승리', () => {
@@ -101,12 +95,11 @@ test('§3.4-15 A: 원 / B: 원 / C: 아 → 모두 아웃 (무승부)', () => {
   assert.deepEqual(out(run({ A: ['원'], B: ['원'], C: ['아'] })), ['A', 'B', 'C']);
 });
 
-// ---------- §3.3 상성표: 공격 3종 × 방어 6종 ----------
+// ---------- §3.3 상성표: 공격 2종 × 방어 5종 ('원'은 아래 원기옥 테스트) ----------
 const DEFENDS = {
   // 공격 기술: { P가 쓴 기술(대상은 공격자): 방어 성공 여부 }
-  파: { 아: false, 막: true, 파: true, 에: true, 순: true, 순파: true },
-  에: { 아: false, 막: false, 파: false, 에: true, 순: true, 순파: true },
-  순파: { 아: true, 막: true, 파: true, 에: true, 순: false, 순파: true },
+  파: { 아: false, 막: true, 파: true, 에: true, 순: true },
+  에: { 아: false, 막: false, 파: false, 에: true, 순: true },
 };
 
 for (const [attack, table] of Object.entries(DEFENDS)) {
@@ -138,28 +131,6 @@ test("3명 이상일 때 '에'를 써도 다른 참가자의 '파'에 맞으면 
   assert.deepEqual(out(run({ A: ['에', 'B'], B: ['막'], C: ['파', 'A'] })), ['A', 'B']);
 });
 
-test("'순'은 '순파'에 맞아 아웃", () => {
-  assert.deepEqual(out(run({ A: ['순파', 'B'], B: ['순'], C: ['막'] })), ['B']);
-});
-
-test("'막'은 '순파'를 받아도 생존", () => {
-  assert.deepEqual(out(run({ A: ['순파', 'B'], B: ['막'] })), []);
-});
-
-test("'순파'를 쓴 사람은 대상과 관계없이 '파'와 '에'를 피함", () => {
-  const r = run({ A: ['파', 'C'], B: ['에', 'C'], C: ['순파', 'D'], D: ['막'] });
-  assert.deepEqual(out(r), []);
-  assert.equal(outcomeOf(r, 'A'), 'dodged');
-  assert.equal(outcomeOf(r, 'B'), 'dodged');
-  assert.equal(outcomeOf(r, 'C'), 'no_effect');
-});
-
-test("서로 다른 사람을 겨눈 '순파'를 받아도 '순파' 사용자는 피함 (§10 #3)", () => {
-  const r = run({ A: ['순파', 'B'], B: ['순파', 'C'], C: ['막'] });
-  assert.deepEqual(out(r), []);
-  assert.equal(outcomeOf(r, 'A'), 'dodged');
-});
-
 test('공격자가 같은 라운드에 아웃돼도 그 공격은 유효', () => {
   // A는 C에게 맞아 아웃되지만 A의 파도 B를 아웃시킨다.
   assert.deepEqual(out(run({ A: ['파', 'B'], B: ['아'], C: ['파', 'A'] })), ['A', 'B']);
@@ -176,12 +147,12 @@ test('선택이 없는 참가자는 막으로 처리 (F-17 강제 진행)', () =
 });
 
 // ---------- 기 계산 (§3.2) ----------
-test('기 소모: 아 +1, 막 0, 파 -1, 에 -3, 순 -1, 순파 -2', () => {
+test('기 소모: 아 +1, 막 0, 파 -1, 에 -3, 순 -1', () => {
   const r = run(
-    { A: ['아'], B: ['막'], C: ['파', 'B'], D: ['에', 'B'], E: ['순'], F: ['순파', 'B'] },
-    { A: 0, B: 0, C: 1, D: 3, E: 1, F: 2 },
+    { A: ['아'], B: ['막'], C: ['파', 'B'], D: ['에', 'B'], E: ['순'] },
+    { A: 0, B: 0, C: 1, D: 3, E: 1 },
   );
-  assert.deepEqual(r.ki, { A: 1, B: 0, C: 0, D: 0, E: 0, F: 0 });
+  assert.deepEqual(r.ki, { A: 1, B: 0, C: 0, D: 0, E: 0 });
 });
 
 test('공격이 막혀도 기는 소모됨', () => {
@@ -207,7 +178,7 @@ const alive = [{ id: 'A', ki: 1 }, { id: 'B', ki: 1 }, { id: 'C', ki: 1 }];
 
 test('검증: 기가 모자란 기술은 거부', () => {
   assert.ok(validateAction(alive[0], { skill: '에', targetId: 'B' }, alive));
-  assert.ok(validateAction(alive[0], { skill: '순파', targetId: 'B' }, alive));
+  assert.ok(validateAction(alive[0], { skill: '원' }, alive));
   assert.equal(validateAction(alive[0], { skill: '파', targetId: 'B' }, alive), null);
 });
 
@@ -250,7 +221,7 @@ test('기술 이름: 문자열이 아니거나 너무 길면 거부', () => {
 test('기술 이름: 앞뒤 공백과 조합형 한글(NFD)은 정규화해서 받음', () => {
   assert.equal(parseSkill(' 파 '), '파');
   assert.equal(parseSkill('파'.normalize('NFD')), '파');
-  assert.equal(parseSkill('순파'.normalize('NFD')), '순파');
+  assert.equal(parseSkill('원'.normalize('NFD')), '원');
 });
 
 test('선택 형식: 객체가 아니거나 대상이 문자열이 아니면 거부', () => {
@@ -288,15 +259,15 @@ test('actions의 키가 __proto__여도 판정이 오염되지 않음', () => {
 });
 
 // ---------- 원기옥 '원' (기 5, 대상 없음) ----------
-test("원기옥: 쓴 사람 외 생존자 전원 아웃 (막·순·순파·에로도 못 막음)", () => {
-  const r = run({ A: ['원'], B: ['막'], C: ['순'], D: ['순파', 'C'], E: ['에', 'B'], F: ['아'] });
+test("원기옥: 쓴 사람 외 생존자 전원 아웃 (막·순·파·에로도 못 막음)", () => {
+  const r = run({ A: ['원'], B: ['막'], C: ['순'], D: ['파', 'C'], E: ['에', 'B'], F: ['아'] });
   assert.deepEqual(out(r), ['B', 'C', 'D', 'E', 'F']);
   assert.ok(r.attacks.filter((a) => a.skill === '원').every((a) => a.attackerId === 'A' && a.outcome === 'hit'));
   assert.equal(r.attacks.filter((a) => a.skill === '원').length, 5);
 });
 
-test("원기옥: 원을 쓴 사람을 노린 파·에·순파는 흡수되어 원 사용자는 생존", () => {
-  const r = run({ A: ['원'], B: ['파', 'A'], C: ['에', 'A'], D: ['순파', 'A'] });
+test("원기옥: 원을 쓴 사람을 노린 파·에는 흡수되어 원 사용자는 생존", () => {
+  const r = run({ A: ['원'], B: ['파', 'A'], C: ['에', 'A'], D: ['파', 'A'] });
   assert.deepEqual(out(r), ['B', 'C', 'D']);
   for (const id of ['B', 'C', 'D']) assert.equal(outcomeOf(r, id), 'absorbed');
 });
