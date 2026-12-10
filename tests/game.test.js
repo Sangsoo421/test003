@@ -441,3 +441,56 @@ test('라운드 제한 시간 (v0.7): 생존자 5명 이상 60초, 4명 40초, 3
   assert.ok(game.nextRound(room, { now: 7000 }).ok);
   assert.equal(room.roundMs, 20000); // 2명
 });
+
+// ---------- '막' 연속 사용 제한 (PRD v0.8) ----------
+function playRound(room, choices) {
+  for (const [id, skill, target] of choices) assert.ok(submit(room, id, skill, target ?? null).ok, `${id} ${skill}`);
+  assert.ok(game.reveal(room, { force: true }).ok);
+  assert.ok(game.nextRound(room).ok);
+}
+
+test("막은 연속 2번까지: 3번째는 거부, 다른 기술을 쓰면 다시 0부터", () => {
+  const room = makeRoom(['A', 'B']);
+  game.startGame(room);
+  assert.equal(rooms.publicState(room, 'A').myBlockStreak, 0);
+  playRound(room, [['A', '막'], ['B', '아']]);
+  assert.equal(rooms.publicState(room, 'A').myBlockStreak, 1);
+  playRound(room, [['A', '막'], ['B', '아']]);
+  assert.equal(rooms.publicState(room, 'A').myBlockStreak, 2);
+  assert.match(submit(room, 'A', '막').error, /연속 2번/);
+  playRound(room, [['A', '아'], ['B', '아']]);
+  assert.equal(rooms.publicState(room, 'A').myBlockStreak, 0);
+  assert.ok(submit(room, 'A', '막').ok);
+});
+
+test('막 연속 횟수는 본인에게만 보내고, 새 게임에서 0으로', () => {
+  const room = makeRoom(['A', 'B']);
+  game.startGame(room);
+  playRound(room, [['A', '막'], ['B', '막']]);
+  const forB = rooms.publicState(room, 'B');
+  assert.equal(forB.myBlockStreak, 1);
+  assert.ok(!JSON.stringify(forB.players).includes('blockStreak'));
+  // 게임을 끝내고 새 게임
+  playRound(room, [['A', '아'], ['B', '아']]);
+  playRound(room, [['A', '파', 'B'], ['B', '아']]);
+  assert.equal(room.status, 'finished');
+  player(room, 'A').blockStreak = 2;
+  assert.ok(game.startGame(room).ok);
+  assert.equal(rooms.publicState(room, 'A').myBlockStreak, 0);
+});
+
+test('강제 진행: 막을 이미 연속 2번 쓴 사람은 막 대신 아로 처리', () => {
+  const room = makeRoom(['A', 'B']);
+  game.startGame(room);
+  playRound(room, [['A', '막'], ['B', '아']]);
+  playRound(room, [['A', '막'], ['B', '아']]);
+  const kiBefore = player(room, 'A').ki;
+  assert.ok(game.reveal(room, { force: true }).ok);
+  assert.deepEqual(room.lastResult.forced, ['A', 'B']);
+  const skillOf = (id) => room.lastResult.actions.find((a) => a.playerId === id).skill;
+  assert.equal(skillOf('A'), '아');
+  assert.equal(skillOf('B'), '막');
+  assert.equal(player(room, 'A').ki, kiBefore + 1);
+  assert.equal(player(room, 'A').blockStreak, 0);
+  assert.equal(player(room, 'B').blockStreak, 1);
+});

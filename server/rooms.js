@@ -256,6 +256,8 @@ function publicState(room, viewerId, extra = {}) {
       eliminatedRound: p.eliminatedRound,
     })),
     myAction: me && room.status === 'choosing' && me.action ? { skill: me.action.skill, targetId: me.action.targetId } : null,
+    // '막' 연속 사용 횟수는 본인에게만 보낸다 (다른 사람 것은 유추하게 둔다).
+    myBlockStreak: me && me.inGame ? me.blockStreak || 0 : 0,
     lastResult: showResult ? room.lastResult : null,
     ranking: room.status === 'finished' ? room.ranking : null,
     you: me ? me.id : null,

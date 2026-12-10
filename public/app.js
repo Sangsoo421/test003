@@ -52,6 +52,8 @@ const SKILLS = [
 ];
 const ULTIMATE = '원';
 const SKILL_BY_NAME = Object.fromEntries(SKILLS.map((s) => [s.name, s]));
+// '막' 연속 사용 한도 (server/judge.js의 MAX_BLOCK_STREAK와 같게)
+const MAX_BLOCK_STREAK = 2;
 
 const OUTCOME_TEXT = {
   hit: '명중! 아웃',
@@ -723,8 +725,11 @@ function renderChoice(room, self) {
     btn.className = s.ultimate ? 'skill-btn skill-btn-ultimate' : 'skill-btn';
     btn.dataset.skill = s.name;
     const lacking = self.ki < s.cost;
-    if (lacking) btn.classList.add('is-lacking');
-    btn.disabled = lacking || decided;
+    // '막'은 연속 MAX_BLOCK_STREAK번까지만 (본인 횟수만 서버가 알려 준다)
+    const streak = s.name === '막' ? room.myBlockStreak || 0 : 0;
+    const streakLocked = s.name === '막' && streak >= MAX_BLOCK_STREAK;
+    if (lacking || streakLocked) btn.classList.add('is-lacking');
+    btn.disabled = lacking || streakLocked || decided;
     btn.setAttribute('aria-pressed', String(pick.skill === s.name));
     btn.appendChild(el('span', s.icon, 'skill-icon')).setAttribute('aria-hidden', 'true');
     btn.appendChild(el('span', s.name, 'skill-name'));
@@ -732,6 +737,9 @@ function renderChoice(room, self) {
     btn.appendChild(el('span', s.effect, 'skill-effect'));
     // 기가 드는 기술만: 쓸 수 있으면 "기 N개 소모", 모자라면 "🔒 기 N개 필요". 기 0인 아·막은 이 줄이 없다.
     if (s.cost > 0) btn.appendChild(el('span', lacking ? `🔒 기 ${s.cost}개 필요` : `기 ${s.cost}개 소모`, 'skill-cost'));
+    if (s.name === '막') {
+      btn.appendChild(el('span', `${streakLocked ? '🔒 ' : ''}연속 사용 ${streak}/${MAX_BLOCK_STREAK}`, 'skill-streak'));
+    }
     btn.addEventListener('click', () => {
       state.pick = { round: room.round, skill: s.name, targetId: s.attack ? pick.targetId : null };
       renderRound(state.room);
@@ -1353,7 +1361,7 @@ function myResult(result, myId) {
   const outgoing = result.attacks.filter((a) => a.attackerId === myId && a.skill !== ULTIMATE);
   const out = result.eliminated.includes(myId);
   const details = [];
-  if (result.forced.includes(myId)) details.push("⏳ 선택하지 않아 '막'으로 처리됐어요");
+  if (result.forced.includes(myId)) details.push(`⏳ 선택하지 않아 '${mine.skill}'${mine.skill === '아' ? '로' : '으로'} 처리됐어요`);
 
   let tone;
   let main;
@@ -1492,7 +1500,7 @@ function renderSummary(result) {
       text += ` — 원기옥 발동! ${n}명 명중`;
     } else if (atk) text += ` — ${OUTCOME_TEXT[atk.outcome]}`;
     if (a.skill === '아') text += ' — 기 +1';
-    if (result.forced.includes(a.playerId)) text += ' (선택하지 않아 막 처리)';
+    if (result.forced.includes(a.playerId)) text += ` (선택하지 않아 ${a.skill} 처리)`;
     const p = playerById(a.playerId);
     if (p) text += ` · 남은 기 ${p.ki}`;
     list.appendChild(el('li', text));
