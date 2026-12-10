@@ -66,7 +66,7 @@ const OUTCOME_TEXT = {
 
 // 결과 공개 때 대상 카드에 붙는 표시. 색과 함께 아이콘·글자로 구분한다.
 const IMPACT_LABEL = {
-  hit: '💥 명중',
+  hit: '🎯 명중',
   blocked: '🛡️ 막음',
   dodged: '💨 피함',
   clash: '⚡ 상쇄',
@@ -1406,7 +1406,7 @@ function myResult(result, myId) {
     main = `🌕 원기옥 발동! ${n}명을 쓸어버렸어요`;
   } else if (outgoing.some((a) => a.outcome === 'hit')) {
     tone = 'win';
-    main = `💥 ${outgoing.filter((a) => a.outcome === 'hit').map((a) => `${nameOf(a.targetId)}님`).join(', ')}을 맞혔어요!`;
+    main = `🎯 ${outgoing.filter((a) => a.outcome === 'hit').map((a) => `${nameOf(a.targetId)}님`).join(', ')}을 맞혔어요!`;
   } else if (incoming.length && incoming.every((a) => a.outcome === 'clash')) {
     tone = 'safe';
     main = '⚡ 서로 상쇄돼 무사해요!';
@@ -1429,7 +1429,7 @@ function myResult(result, myId) {
     const t = `${nameOf(a.targetId)}님`;
     const s = q(a.skill);
     const line = {
-      hit: `💥 내 ${s} → ${t} 명중!`,
+      hit: `🎯 내 ${s} → ${t} 명중!`,
       blocked: `🛡️ 내 ${s}를 ${t}이 막았어요`,
       dodged: `💨 내 ${s}를 ${t}이 피했어요`,
       clash: `⚡ 내 ${s}와 ${t}의 ${s}가 서로 상쇄됐어요`,
