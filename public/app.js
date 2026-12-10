@@ -47,7 +47,7 @@ const SKILLS = [
   { name: '막', icon: '🛡️', cost: 0, attack: false, effect: '파 방어하기' },
   { name: '파', icon: '💥', cost: 1, attack: true, effect: '공격하기' },
   { name: '에', icon: '🔥', cost: 3, attack: true, effect: '강력한 공격하기' },
-  { name: '순', icon: '💨', cost: 1, attack: false, effect: '모든 공격 회피하기' },
+  { name: '순', icon: '💨', cost: 1, attack: false, effect: '공격(에·파) 피하기' },
   { name: '원', icon: '🌕', cost: 5, attack: false, ultimate: true, effect: '나 빼고 전원 아웃' },
 ];
 const ULTIMATE = '원';
