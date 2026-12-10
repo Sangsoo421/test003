@@ -19,7 +19,10 @@ const ROOM_TTL_MS = Number(process.env.DBG_ROOM_TTL_MS) || 30 * 60 * 1000; // �
 const LEAVE_GRACE_MS = Number(process.env.DBG_LEAVE_GRACE_MS) || 30 * 1000; // 끊긴 뒤 "나감"으로 볼 때까지 (F-29)
 // 결과 공개 연출 길이 (F-19). 카운트다운 1.75초 + 공개·공격·명중·OUT 3.45초
 const REVEAL_MS = Number(process.env.DBG_REVEAL_MS) || 5200;
-const ROUND_MS = Number(process.env.DBG_ROUND_MS) || 60 * 1000; // 라운드 제한 시간 (표시·재촉용, 자동 진행 없음)
+// 라운드 제한 시간은 라운드마다 생존자 수로 정한다 (game.roundLimitMs: 5명 이상 60초 ~ 2명 20초).
+// DBG_ROUND_MS를 주면 모든 라운드를 그 값으로 고정한다 (테스트용). 표시·재촉용이고 자동 진행은 없다.
+const ROUND_MS_FIXED = Number(process.env.DBG_ROUND_MS) || 0;
+const roundMsOf = (room) => ROUND_MS_FIXED || room.roundMs || game.roundLimitMs(0);
 const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 500; // 인터넷에 공개했을 때 방을 무한히 만들지 못하게
 // 인터넷에 배포했을 때의 주소 (예: https://dragonball.onrender.com). 있으면 공유 링크와 QR에 항상 이 주소를 쓴다.
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/+$/, '');
@@ -118,7 +121,8 @@ function broadcast(room) {
     revealMs: REVEAL_MS,
     revealElapsedMs: room.status === 'revealing' ? Date.now() - room.revealedAt : null,
     // 남은 시간은 서버 기준 경과 시간으로 보내, 휴대폰 시계가 달라도 모두 같은 시간을 본다.
-    roundMs: ROUND_MS,
+    roundMs: roundMsOf(room),
+    roundKey: room.roundStartedAt || null, // 라운드가 새로 시작될 때마다 바뀐다 (새 게임의 1라운드도 구분)
     roundElapsedMs: room.status === 'choosing' && typeof room.roundStartedAt === 'number' ? Date.now() - room.roundStartedAt : null,
   };
   for (const s of socketsInRoom(room.code)) {
@@ -430,7 +434,7 @@ io.on('connection', (socket) => {
 setInterval(() => {
   const now = Date.now();
   for (const room of rooms.allRooms()) {
-    const message = bot.nudge(room, now, ROUND_MS);
+    const message = bot.nudge(room, now, roundMsOf(room));
     if (message) io.to(room.code).emit('chat:message', { code: room.code, message });
   }
 }, 1000).unref();

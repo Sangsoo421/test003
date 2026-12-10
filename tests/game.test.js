@@ -412,3 +412,32 @@ test('F-03 보이지 않는 글자만으로 된 닉네임은 거부하고, 섞�
   // 이모지를 잇는 ZWJ는 남긴다
   assert.equal(rooms.normalizeNickname('👨‍👩'), '👨‍👩');
 });
+
+test('라운드 제한 시간 (v0.7): 생존자 5명 이상 60초, 4명 40초, 3명 30초, 2명 20초, 라운드마다 다시 정함', () => {
+  assert.deepEqual([8, 7, 6, 5, 4, 3, 2].map(game.roundLimitMs), [60000, 60000, 60000, 60000, 40000, 30000, 20000]);
+  const room = rooms.createRoom('limit-secret');
+  const ps = ['가', '나', '다', '라', '마'].map((n, i) => rooms.addPlayer(room, { secret: `s${i}`, nickname: n, avatarId: rooms.avatarIds()[i] }).player);
+  assert.ok(game.startGame(room, { now: 1000 }).ok);
+  assert.equal(room.roundMs, 60000); // 5명
+  // 0이 1을 파로 아웃 → 4명
+  ps[0].ki = 1;
+  assert.ok(game.submitAction(room, ps[0].id, { skill: '파', targetId: ps[1].id }, room.round).ok);
+  assert.ok(game.submitAction(room, ps[1].id, { skill: '아' }, room.round).ok); // 막지 않음
+  assert.ok(game.reveal(room, { force: true, now: 2000 }).ok);
+  assert.ok(game.nextRound(room, { now: 3000 }).ok);
+  assert.equal(room.roundMs, 40000);
+  assert.equal(room.roundStartedAt, 3000);
+  // 2 아웃 → 3명
+  ps[0].ki = 1;
+  assert.ok(game.submitAction(room, ps[0].id, { skill: '파', targetId: ps[2].id }, room.round).ok);
+  assert.ok(game.submitAction(room, ps[2].id, { skill: '아' }, room.round).ok); // 막지 않음
+  assert.ok(game.reveal(room, { force: true, now: 4000 }).ok);
+  assert.ok(game.nextRound(room, { now: 5000 }).ok);
+  assert.equal(room.roundMs, 30000);
+  ps[0].ki = 1;
+  assert.ok(game.submitAction(room, ps[0].id, { skill: '파', targetId: ps[3].id }, room.round).ok);
+  assert.ok(game.submitAction(room, ps[3].id, { skill: '아' }, room.round).ok); // 막지 않음
+  assert.ok(game.reveal(room, { force: true, now: 6000 }).ok);
+  assert.ok(game.nextRound(room, { now: 7000 }).ok);
+  assert.equal(room.roundMs, 20000); // 2명
+});

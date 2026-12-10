@@ -653,10 +653,11 @@ function renderRound(room) {
 function syncRoundTimer(room) {
   const t = state.timer;
   if (room.roundElapsedMs == null || !room.roundMs) return;
-  if (t.round === room.round && t.code === room.code) return;
+  if (t.round === room.round && t.code === room.code && t.key === room.roundKey) return;
   state.timer = {
     round: room.round,
     code: room.code,
+    key: room.roundKey,
     total: room.roundMs,
     deadline: performance.now() + room.roundMs - room.roundElapsedMs,
   };
