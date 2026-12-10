@@ -912,15 +912,65 @@ function launchProjectiles(result, duration) {
     dot.style.left = `${from.x}px`;
     dot.style.top = `${from.y}px`;
     fx.appendChild(dot);
-    const anim = dot.animate(
-      [
-        { transform: 'translate(0, 0) scale(0.6)', opacity: 0.6 },
-        { transform: `translate(${end.x - from.x}px, ${end.y - from.y}px) scale(1.2)`, opacity: 1 },
-      ],
-      { duration, easing: 'cubic-bezier(0.5, 0, 0.9, 0.6)', fill: 'forwards' },
-    );
+    const anim =
+      atk.outcome === 'overpowered'
+        ? dot.animate(eatenKeyframes(from, to), { duration, easing: 'linear', fill: 'forwards' })
+        : dot.animate(
+            [
+              { transform: 'translate(0, 0) scale(0.6)', opacity: 0.6 },
+              { transform: `translate(${end.x - from.x}px, ${end.y - from.y}px) scale(1.2)`, opacity: 1 },
+            ],
+            { duration, easing: PROJECTILE_EASING, fill: 'forwards' },
+          );
     anim.onfinish = () => dot.remove();
   }
+}
+
+// 발사체 움직임: 처음엔 느리다가 빨라진다.
+const PROJECTILE_EASING = 'cubic-bezier(0.5, 0, 0.9, 0.6)';
+const PROJECTILE_BEZIER = [0.5, 0, 0.9, 0.6];
+
+// cubic-bezier 이징: 시간 비율 t(0~1) → 진행 비율
+function bezierProgress(t, [x1, y1, x2, y2] = PROJECTILE_BEZIER) {
+  const at = (s, a, b) => 3 * a * s * (1 - s) ** 2 + 3 * b * s * s * (1 - s) + s ** 3;
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 30; i++) {
+    const mid = (lo + hi) / 2;
+    if (at(mid, x1, x2) < t) lo = mid;
+    else hi = mid;
+  }
+  return at((lo + hi) / 2, y1, y2);
+}
+
+// '에'에 먹힌 '파': 서로 마주 쏜 두 발사체는 같은 빠르기로 날아 한가운데서 만난다.
+// 파는 거기까지만 가서 터지듯 사라지고, 에는 그대로 상대에게 날아간다.
+function eatenKeyframes(from, to) {
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 30; i++) {
+    const mid = (lo + hi) / 2;
+    if (bezierProgress(mid) < 0.5) lo = mid;
+    else hi = mid;
+  }
+  const meet = lo; // 둘이 만나는 시간 비율
+  const frames = [];
+  const steps = 8;
+  for (let i = 0; i <= steps; i++) {
+    const t = (meet * i) / steps;
+    const p = bezierProgress(t);
+    frames.push({
+      offset: t,
+      transform: `translate(${(to.x - from.x) * p}px, ${(to.y - from.y) * p}px) scale(${0.6 + 0.6 * p * 2})`,
+      opacity: 0.6 + 0.4 * p * 2,
+    });
+  }
+  const mx = (to.x - from.x) / 2;
+  const my = (to.y - from.y) / 2;
+  const gone = Math.min(1, meet + 0.08);
+  frames.push({ offset: gone, transform: `translate(${mx}px, ${my}px) scale(0.2)`, opacity: 0 });
+  if (gone < 1) frames.push({ offset: 1, transform: `translate(${mx}px, ${my}px) scale(0.2)`, opacity: 0 });
+  return frames;
 }
 
 // ---------- 원기옥 연출 ----------
