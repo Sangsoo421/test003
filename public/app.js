@@ -724,7 +724,7 @@ function renderTeamBlock(room, self) {
   const locked = team.streak >= MAX_BLOCK_STREAK;
   box.replaceChildren(
     el('strong', `🛡️ ${rep.nickname}`),
-    document.createTextNode(` 막 연속 ${team.streak}/${MAX_BLOCK_STREAK}${locked ? ' ⏸️' : ''}`),
+    document.createTextNode(` 막기 연속 사용 ${team.streak}/${MAX_BLOCK_STREAK}${locked ? ' ⏸️' : ''}`),
   );
 }
 
