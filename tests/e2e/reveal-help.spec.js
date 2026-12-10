@@ -84,3 +84,51 @@ test('공개 연출: 카운트다운은 처음 길이(약 1.75초), 공격·명�
   expect(len('impact', 'outs')).toBeGreaterThan(800); // 명중 장면 0.8초 넘게
   expect(times.done).toBeLessThan(5600);
 });
+
+test("공격 연출: 나를 겨눈 '에'에 먹힌 '파'는 상대까지 못 가고 가운데서 사라짐, '에'는 끝까지", async ({ game }) => {
+  const { host: A, players } = await game.lobby(2);
+  const [, B] = players;
+  await game.start(players);
+  await game.charge(A, players, players, 2); // 모두 기 3
+  await A.choose('파', B);
+  await B.choose('에', A);
+  const watch = B.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const t = setInterval(() => {
+          if (state.reveal.phase !== 'attacks') return;
+          const dots = [...document.querySelectorAll('#arena-fx .projectile')];
+          if (dots.length < 2) return;
+          clearInterval(t);
+          resolve(
+            dots.map((d) => {
+              const frames = d.getAnimations()[0].effect.getKeyframes();
+              return { skill: d.dataset.skill, last: frames[frames.length - 1].transform, opacity: frames[frames.length - 1].opacity };
+            }),
+          );
+        }, 10);
+      }),
+  );
+  await A.click('#btn-reveal');
+  const dots = await watch;
+  const center = (id) =>
+    B.evaluate((pid) => {
+      const box = document.querySelector(`#arena-cards [data-player="${pid}"] .avatar`).getBoundingClientRect();
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    }, id);
+  const [a, b] = [await center(A.pid), await center(B.pid)];
+  const move = (tr) => tr.match(/translate\(([-\d.e]+)px, ([-\d.e]+)px\)/).slice(1).map(Number);
+  const pa = dots.find((d) => d.skill === '파');
+  const e = dots.find((d) => d.skill === '에');
+  // 파: A→B 거리의 절반에서 멈추고 사라진다
+  const [px, py] = move(pa.last);
+  expect(Math.abs(px - (b.x - a.x) / 2)).toBeLessThan(3);
+  expect(Math.abs(py - (b.y - a.y) / 2)).toBeLessThan(3);
+  expect(Number(pa.opacity)).toBe(0);
+  // 에: B→A 끝까지 간다
+  const [ex, ey] = move(e.last);
+  expect(Math.abs(ex - (a.x - b.x))).toBeLessThan(3);
+  expect(Math.abs(ey - (a.y - b.y))).toBeLessThan(3);
+  const r = await A.evaluate(() => state.room.lastResult);
+  expect(r.attacks.find((x) => x.skill === '파').outcome).toBe('overpowered');
+});
