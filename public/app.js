@@ -1401,7 +1401,14 @@ function myResult(result, myId) {
     main = '⚡ 서로 상쇄돼 무사해요!';
   } else if (incoming.length) {
     tone = 'safe';
-    main = '🛡️ 공격을 막아 살아남았어요!';
+    // '순'으로 피했으면 '피해', '막'으로 막았으면 '막아' (둘 다면 '막고 피해')
+    const dodged = incoming.some((a) => a.outcome === 'dodged');
+    const guarded = incoming.some((a) => a.outcome !== 'dodged');
+    main = dodged && guarded ? '🛡️ 공격을 막고 피해 살아남았어요!' : dodged ? '💨 공격을 피해 살아남았어요!' : '🛡️ 공격을 막아 살아남았어요!';
+  } else if (outgoing.length) {
+    // 아무도 나를 노리지 않았고 내 공격은 빗나감: 내 공격이 어떻게 됐는지를 크게 (아래 줄에서는 뺀다)
+    tone = 'calm';
+    main = null;
   } else {
     tone = 'calm';
     main = '😌 아무도 나를 노리지 않았어요';
@@ -1418,8 +1425,11 @@ function myResult(result, myId) {
       overpowered: `🔥 내 ${s}가 ${t}의 '에'에 밀렸어요`,
       absorbed: `🌕 내 ${s}가 ${t}의 원기옥에 흡수됐어요`,
     }[a.outcome];
-    if (line) details.push(line);
+    if (!line) continue;
+    if (main === null) main = line;
+    else details.push(line);
   }
+  if (main === null) main = '😌 아무도 나를 노리지 않았어요';
   for (const a of incoming) {
     if (a.skill === ULTIMATE || a.outcome === 'hit' || a.outcome === 'clash') continue; // 위에서 이미 말함
     const f = `${nameOf(a.attackerId)}님`;
