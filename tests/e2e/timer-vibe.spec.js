@@ -128,3 +128,22 @@ test('@smoke 이모지 반응은 크게 뜨고, 아웃되면 그때부터 채팅
   await B.locator('.chat-quick-btn', { hasText: '화이팅' }).click();
   await expect(A.locator(`.chat-bubble[data-player="${B.pid}"] .chat-bubble-text`)).toHaveText('📣 압연사업부 화이팅!');
 });
+
+test('@smoke 라운드 제한 시간은 생존자 수로: 5명 60초 → 4명 40초 → 3명 30초 → 2명 20초', async ({ game }) => {
+  const { host: A, players } = await game.lobby(5); // 고정값(DBG_ROUND_MS) 없는 서버
+  const [, B, C, D, E] = players;
+  const limit = () => A.evaluate(() => [state.room.roundMs, state.timer.total]);
+  await game.start(players);
+  expect(await limit()).toEqual([60000, 60000]);
+  await expect(A.locator('#round-timer-text')).toHaveText(/0:5[89]|1:00/);
+  // 한 라운드에 한 명씩 아웃: 공격자가 파, 나머지는 아로 기 모으기 (A는 1라운드, B는 기를 모아 2·3라운드)
+  let alive = players;
+  for (const [attacker, target, ms, text] of [[A, E, 40000, /0:[34]\d/], [B, D, 30000, /0:[23]\d/], [B, C, 20000, /0:[12]\d/]]) {
+    await game.round(A, alive.map((p) => (p === attacker ? [p, '파', target] : [p, '아'])), players);
+    alive = alive.filter((p) => p !== target);
+    await game.next(A, players);
+    expect(await limit()).toEqual([ms, ms]);
+    await expect(A.locator('#round-timer-text')).toHaveText(text);
+    await expect(B.locator('#round-timer-text')).toHaveText(text);
+  }
+});

@@ -20,9 +20,19 @@ function allSubmitted(room) {
 }
 
 // 새 라운드의 선택 시간을 시작한다. 제한 시간은 화면 표시와 진행봇 재촉에만 쓰고, 지나도 자동으로 진행하지 않는다.
+// 라운드 제한 시간 (PRD v0.7): 이번 라운드에 살아 있는 참가자 수로 정한다.
+// 5명 이상 60초, 4명 40초, 3명 30초, 2명 20초. 시간이 지나도 자동 진행은 없다.
+function roundLimitMs(aliveCount) {
+  if (aliveCount >= 5) return 60 * 1000;
+  if (aliveCount === 4) return 40 * 1000;
+  if (aliveCount === 3) return 30 * 1000;
+  return 20 * 1000;
+}
+
 function beginChoosing(room, now) {
   room.status = 'choosing';
   room.roundStartedAt = now;
+  room.roundMs = roundLimitMs(alivePlayers(room).length);
   room.nudgeStep = 0; // 진행봇(server/bot.js)이 다음에 보낼 재촉 번호
 }
 
@@ -173,6 +183,7 @@ function nextRound(room, { now = Date.now(), revealMs = 0 } = {}) {
 module.exports = {
   MIN_PLAYERS,
   START_KI,
+  roundLimitMs,
   participants,
   alivePlayers,
   allSubmitted,
