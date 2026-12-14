@@ -62,22 +62,13 @@ test('v3: 8명이 참가하면 가득 참, 관전 입장은 받지 않음', () =
   assert.equal(room.players.length, 8);
 });
 
-test('진행자: 이름은 "진행자", 인원에 세지 않고 호스트는 참가자에게만 넘어감', () => {
+test('v3: 진행만 하기(role host, 예전 hostOnly)는 받지 않음, 방이 비어 있어도', () => {
   const room = rooms.createRoom('div-secret-3');
-  const host = rooms.joinRoom(room, { secret: 'h', role: 'host' }).player;
-  room.hostId = host.id;
-  assert.equal(host.nickname, '진행자');
-  assert.equal(host.division, null);
-  assert.equal(host.playing, false);
-  assert.equal(host.spectator, false);
+  assert.match(rooms.joinRoom(room, { secret: 'h', role: 'host' }).error, /진행만 하기가 없어요/);
+  assert.equal(room.players.length, 0);
   for (let i = 0; i < 8; i++) assert.ok(rooms.joinRoom(room, { secret: `p-${i}`, avatarId: avatar(i) }).player);
-  assert.equal(rooms.playingPlayers(room).length, 8);
-  assert.ok(game.startGame(room).ok);
-  assert.equal(host.inGame, false);
-  const next = rooms.transferHost(room, host.id);
-  assert.equal(next.playing, true);
-  const state = rooms.publicState(room, host.id);
-  for (const p of state.players) assert.equal(p.secret, undefined);
+  assert.match(rooms.joinRoom(room, { secret: 'h2', role: 'host' }).error, /진행만 하기가 없어요/);
+  assert.equal(room.players.length, 8);
 });
 
 // 게임을 시작하고 b를 아웃시킨다 (a의 파가 b에게 명중)
@@ -126,7 +117,8 @@ test('방 전체 채팅 제한: 3초에 8개를 넘으면 누구든 잠시 막�
 
 test('채팅 권한: 관전자·아웃된 참가자만. 살아 있는 참가자·진행자·대기실의 참가자는 못 보냄', () => {
   const room = rooms.createRoom('div-secret-7');
-  const host = rooms.joinRoom(room, { secret: 'h', role: 'host' }).player;
+  // v3에는 진행만 하기 입장이 없지만, 남아 있는 코드 경로(게임에 참가하지 않는 호스트)도 채팅은 못 한다.
+  const host = rooms.addPlayer(room, { secret: 'h', nickname: '진행자', playing: false }).player;
   room.hostId = host.id;
   const a = rooms.joinRoom(room, { secret: 'a', avatarId: avatar(0) }).player;
   const b = rooms.joinRoom(room, { secret: 'b', avatarId: avatar(1) }).player;

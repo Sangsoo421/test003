@@ -361,9 +361,7 @@ function showJoin(info) {
   $('join-room-name').textContent = info.division ? `${info.division} 연습방` : '';
   $('join-room-name').hidden = !info.division;
   $('join-error').textContent = '';
-  // 방을 만든 사람: 게임 참가 / 진행만 하기. 그 밖의 사람: 게임 참가만 (v3 연습 게임에는 관전이 없다).
-  $('host-only-option').hidden = !info.canHostOnly;
-  if (!info.canHostOnly) $('input-host-only').checked = false;
+  // v3(연습 게임): 입장 방법은 게임 참가 하나뿐 (관전·진행만 하기 없음).
   if (!joinRole()) $('role-player').checked = true;
   updateJoinInfo(info);
   render();
@@ -384,7 +382,6 @@ function updateJoinInfo(info) {
   if (state.takenAvatars.includes(state.selectedAvatar)) state.selectedAvatar = null;
   // 참가자 8명이 다 차면 게임 참가를 막는다. (v3 연습 게임에는 관전이 없다)
   $('role-player').disabled = Boolean(full);
-  if (full && $('role-player').checked && !$('host-only-option').hidden) $('input-host-only').checked = true;
   const notice = $('join-notice');
   const role = joinRole();
   if (full) {

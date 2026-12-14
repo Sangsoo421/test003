@@ -200,10 +200,8 @@ const HOST_NAME = '진행자';
 function joinRoom(room, { secret, avatarId, role = 'player', id }) {
   if (!ROLES.includes(role)) return { error: '입장 방법을 골라 주세요.' };
   const extra = id ? { id } : {};
-  // 진행자(진행만 하기)는 캐릭터를 고르지 않는다. 화면 목록에도 나오지 않는다.
-  if (role === 'host') {
-    return addPlayer(room, { secret, nickname: HOST_NAME, playing: false, division: null, ...extra });
-  }
+  // v3(연습 게임)에는 진행만 하기가 없다. 모두 캐릭터를 골라 참가하고, 먼저 들어온 참가자가 방장이 된다.
+  if (role === 'host') return { error: '연습 게임에는 진행만 하기가 없어요. 캐릭터를 골라 참가해 주세요.' };
   if (role === 'player') {
     // v3(연습 게임): 사업부 대신 고른 캐릭터의 이름이 참가자 이름이 된다.
     const name = avatarName(avatarId);

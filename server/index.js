@@ -353,8 +353,8 @@ io.on('connection', (socket) => {
       takenDivisions: rooms.takenDivisions(room),
       full: rooms.isFull(room),
       spectatorsFull: rooms.spectatorsFull(room),
-      // 방을 만든 사람이면 입장 화면에 "진행만 하기"를 보여준다.
-      canHostOnly: willBeHost(room),
+      // v3(연습 게임)에는 진행만 하기가 없다.
+      canHostOnly: false,
     });
   });
 

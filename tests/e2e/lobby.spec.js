@@ -42,19 +42,18 @@ test.describe('F-01 ~ F-02 방 만들기와 공유', () => {
     expect(A.url()).toMatch(/\/room\/PRACTB$/);
     await expect(A.locator('#join-room-name')).toHaveText('압연사업부 연습방');
     await expect(A.locator('#topbar-code')).toHaveText('압연사업부 연습방');
-    await expect(A.locator('#host-only-option')).toBeVisible(); // 첫 사람은 진행만 하기도 고를 수 있다
+    await expect(A.locator('#host-only-option')).toHaveCount(0); // 진행만 하기 없음
     await A.pickJoin(null, 0);
     await A.click('#btn-join');
     await A.waitForFunction(() => state.room && state.room.isHost, null, { polling: 50 });
 
-    // 두 번째 사람: 목록에 인원이 보이고, 방장이 아니며 진행만 하기도 없다
+    // 두 번째 사람: 목록에 인원이 보이고, 방장이 아니다
     const B = await game.player('B');
     await B.goto(`${game.base}/`);
     const sameRoom = B.locator('.practice-btn', { hasText: '압연사업부' });
     await expect(sameRoom.locator('.practice-status')).toHaveText('🟢 1명 대기 중');
     await sameRoom.click();
     await B.waitScreen('screen-join');
-    await expect(B.locator('#host-only-option')).toBeHidden();
     await B.pickJoin(null, 1);
     await B.click('#btn-join');
     await B.waitForFunction(() => state.room && state.room.players.length === 2, null, { polling: 50 });
@@ -143,8 +142,7 @@ test.describe('F-03 ~ F-04 닉네임과 캐릭터', () => {
     await w.goto(`${game.base}/room/${code}`);
     await w.waitScreen('screen-join');
     await expect(w.locator('#role-spectator')).toHaveCount(0);
-    await expect(w.locator('input[name="join-role"]')).toHaveCount(2); // 게임 참가 + (숨은) 진행만 하기
-    await expect(w.locator('#host-only-option')).toBeHidden();
+    await expect(w.locator('input[name="join-role"]')).toHaveCount(1); // 게임 참가뿐
     await expect(w.locator('#role-player')).toBeChecked();
     const res = await w.emitAck('room:join', { code, role: 'spectator' });
     expect(res.ok).toBe(false);
