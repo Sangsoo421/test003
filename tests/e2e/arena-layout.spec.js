@@ -3,7 +3,7 @@
 // 보는 사람이 맨 아래(관전자에게는 첫 번째 사람이 맨 위)에 온다. 인원별 스크린샷을 남긴다.
 const path = require('node:path');
 const fs = require('node:fs');
-const { test, expect, NAMES } = require('./helpers');
+const { test, expect } = require('./helpers');
 
 const SHOT_DIR = path.join(__dirname, '..', '..', 'screenshots');
 fs.mkdirSync(SHOT_DIR, { recursive: true });
@@ -45,28 +45,21 @@ const SCENES = {
 for (const n of [2, 3, 4, 5, 6, 7, 8]) {
   test(`${n}명: 정다각형 배치, 겹침 없음, 보는 사람이 맨 아래`, async ({ game }) => {
     test.setTimeout(120_000);
-    const { host: A, players, code } = await game.lobby(n);
+    const { host: A, players } = await game.lobby(n);
     await game.start(players);
     await game.charge(A, players, players);
-    // 관전자: 게임 중에 들어와 이번 라운드에 참가하지 않는 사람
-    // 순수 관전자 (8명이 차도 관전석으로 들어올 수 있다)
-    const S = await game.player('관전자');
-    await S.watch(code, NAMES[0]);
     await game.round(A, SCENES[n].map(([i, skill, t]) => [players[i], skill, t === undefined ? undefined : players[t]]), players);
-    await S.waitSummary();
 
     const B = players[1];
     for (const width of [360, 412]) {
-      for (const [page, who] of [[B, 'player'], [S, 'spectator']]) {
-        if (who === 'spectator' && width === 360) continue;
+      // v3(연습 게임)에는 관전자가 없어 참가자 화면만 본다
+      for (const [page, who] of [[B, 'player']]) {
         await page.setViewportSize({ width, height: 900 });
         await page.waitForTimeout(200);
         const r = await checkArena(page, `${n}명 ${who} @${width}`);
-        const top = r.cards.reduce((m, c) => (c.y < m.y ? c : m));
         const bottom = r.cards.reduce((m, c) => (c.y > m.y ? c : m));
         // 반 칸 돌린 배치(맨 아래가 두 자리)면 그중 하나
         if (who === 'player') expect(r.cards.find((c) => c.me).y, '보는 사람이 맨 아래').toBeGreaterThanOrEqual(bottom.y - 1);
-        if (who === 'spectator' && n !== 2 && n % 2) expect(top.id).toBe(A.pid);
         await page.locator('#arena').screenshot({ path: path.join(SHOT_DIR, `arena-${n}p-${who}-${width}.png`) });
       }
     }

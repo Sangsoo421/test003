@@ -82,20 +82,21 @@ test('파에 맞으면 강한 진동, 파를 막거나 상쇄되면 약한 진�
   expect(await vibs(A)).toEqual([]);
 });
 
-test('@smoke 빠른 말: 관전자가 누르면 바로 말풍선으로 보내지고, 화면이 옆으로 넘치지 않음', async ({ game }) => {
-  const { host: A, players, code } = await game.lobby(2);
-  const W = await game.player('관전');
-  await W.watch(code, A.nickname);
-  await expect(W.locator('#chat-bar')).toBeVisible(); // 처음부터 떠 있다
-  await expect(A.locator('#chat-bar')).toBeHidden(); // 참가자는 채팅 없음
+test('@smoke 빠른 말: 아웃된 사람이 누르면 바로 말풍선으로 보내지고, 화면이 옆으로 넘치지 않음', async ({ game }) => {
+  const { host: A, players } = await game.lobby(3);
+  const [, B, W] = players;
+  await game.start(players);
+  await game.round(A, [[A, '파', W], [B, '아'], [W, '아']], players);
+  await expect(W.locator('#chat-bar')).toBeVisible(); // 아웃되면 바로 떠 있다
+  await expect(A.locator('#chat-bar')).toBeHidden(); // 살아 있는 참가자는 채팅 없음
   const quick = W.locator('.chat-quick-btn');
   expect(await quick.count()).toBe(6); // 빠른 말 6개 (v3: 사업부 화이팅 없음)
   await W.locator('.chat-quick-btn', { hasText: '빨리빨리' }).click();
-  await expect(players[1].locator(`.chat-bubble[data-player="${W.pid}"] .chat-bubble-text`)).toHaveText('⏰ 빨리빨리!');
+  await expect(B.locator(`.chat-bubble[data-player="${W.pid}"] .chat-bubble-text`)).toHaveText('⏰ 빨리빨리!');
   await expect(W.locator('#input-chat')).toHaveCount(0); // 직접 입력은 없다
   await expect(W.locator('.chat-quick-btn', { hasText: '나이스 샷' })).toHaveCount(1);
   await expect(W.locator('.chat-quick-btn', { hasText: '굿 게임' })).toHaveCount(1);
-  await expect(W.locator('.chat-quick-btn', { hasText: '쏘지 마세요' })).toHaveCount(1); // 우리 사업부 응원용으로 관전자도 쓴다
+  await expect(W.locator('.chat-quick-btn', { hasText: '쏘지 마세요' })).toHaveCount(1);
   await expect(W.locator('.chat-quick-btn', { hasText: '각오해' })).toHaveCount(0);
   const box = await quick.first().boundingBox();
   expect(box.height).toBeGreaterThanOrEqual(44);

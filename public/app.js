@@ -1,6 +1,6 @@
 'use strict';
 
-const MAX_SPECTATORS = 50;
+const MAX_SPECTATORS = 0; // v3(연습 게임)에는 관전이 없다.
 // 이름 대신 고르는 사업부. server/rooms.js에도 같은 목록이 있다 (단위 테스트가 같은지 확인).
 const DIVISIONS = [
   '선강사업부',
@@ -319,11 +319,9 @@ function showJoin(info) {
   stopReveal();
   $('join-code').textContent = info.code;
   $('join-error').textContent = '';
-  // 방을 만든 사람: 게임 참가 / 진행만 하기. 그 밖의 사람: 게임 참가 / 관전만 하기.
+  // 방을 만든 사람: 게임 참가 / 진행만 하기. 그 밖의 사람: 게임 참가만 (v3 연습 게임에는 관전이 없다).
   $('host-only-option').hidden = !info.canHostOnly;
-  $('role-spectator-option').hidden = Boolean(info.canHostOnly);
   if (!info.canHostOnly) $('input-host-only').checked = false;
-  if (info.canHostOnly) $('role-spectator').checked = false;
   if (!joinRole()) $('role-player').checked = true;
   updateJoinInfo(info);
   render();
@@ -337,31 +335,25 @@ function joinRole() {
 }
 
 function updateJoinInfo(info) {
-  const { status, takenAvatars, takenDivisions, full, spectatorsFull } = info;
+  const { status, takenAvatars, takenDivisions, full } = info;
   state.joinInfo = info;
   state.takenAvatars = takenAvatars || [];
   state.takenDivisions = takenDivisions || [];
   if (state.takenAvatars.includes(state.selectedAvatar)) state.selectedAvatar = null;
-  // 참가자 8명이 다 차면 게임 참가를 막고 관전으로 돌린다.
+  // 참가자 8명이 다 차면 게임 참가를 막는다. (v3 연습 게임에는 관전이 없다)
   $('role-player').disabled = Boolean(full);
-  $('role-spectator').disabled = Boolean(spectatorsFull);
-  if (full && $('role-player').checked) {
-    if (!$('host-only-option').hidden) $('input-host-only').checked = true;
-    else if (!spectatorsFull) $('role-spectator').checked = true;
-  }
+  if (full && $('role-player').checked && !$('host-only-option').hidden) $('input-host-only').checked = true;
   const notice = $('join-notice');
   const role = joinRole();
-  if (full && spectatorsFull) {
-    notice.textContent = `방이 가득 찼습니다. (참가 8명, 관전 ${MAX_SPECTATORS}명)`;
-  } else if (full) {
-    notice.textContent = '참가자 8명이 모두 찼어요. 관전으로 입장할 수 있어요.';
+  if (full) {
+    notice.textContent = '참가자 8명이 모두 찼어요. 연습 게임은 최대 8명까지 참가할 수 있어요.';
   } else if (role === 'player' && status && status !== 'lobby') {
     notice.textContent = '게임이 진행 중입니다. 입장하면 관전하다가 다음 게임부터 참가합니다.';
   } else {
     notice.textContent = '';
   }
   notice.hidden = !notice.textContent;
-  $('btn-join').disabled = !role || (role === 'player' && full) || (role === 'spectator' && spectatorsFull);
+  $('btn-join').disabled = !role || (role === 'player' && full);
   updateRole();
 }
 
@@ -1831,8 +1823,10 @@ function render() {
   const inGame = Boolean(room) && (room.status === 'choosing' || room.status === 'revealing');
   $('status-panel').hidden = !inGame || state.rulesOpen;
   Sound.setTrack(room ? STATUS_TRACK[room.status] : 'lobby');
-  renderChatButton();
-  if (!room) return;
+  if (!room) {
+    renderChatButton();
+    return;
+  }
 
   document.querySelectorAll('.host-only').forEach((node) => {
     if (node.id !== 'btn-next') node.hidden = !room.isHost;
@@ -1844,6 +1838,9 @@ function render() {
 
   if (room.status === 'revealing') startReveal(room);
   else stopReveal();
+  // 연출 단계(state.reveal.phase)가 정해진 뒤에 채팅 권한을 본다.
+  // (결과 화면에서 새로고침한 아웃된 참가자도 바로 채팅 줄이 뜨게)
+  renderChatButton();
 
   if (inGame) renderStatusPanel(room);
   if (room.status === 'lobby') renderLobby(room);

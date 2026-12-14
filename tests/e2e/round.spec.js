@@ -61,11 +61,8 @@ test.describe('F-11 ~ F-14 기술 고르기', () => {
 
 test.describe("PRD v0.8 '막' 연속 2번까지", () => {
   test("막 버튼에 본인 연속 사용 횟수(N/2), 2/2면 비활성, 다른 기술을 쓰면 0/2", async ({ game }) => {
-    const { code, host: A, players } = await game.lobby(2);
+    const { host: A, players } = await game.lobby(2);
     const [, B] = players;
-    // v3: 관전자는 사업부가 없어 누구의 횟수도 보지 않는다
-    const WA = await game.player('관전A');
-    await WA.watch(code);
     await game.start(players);
     const block = (p) => p.locator('.skill-btn[data-skill="막"]');
     await expect(block(A).locator('.skill-streak')).toHaveText('연속 사용 0/2');
@@ -75,16 +72,14 @@ test.describe("PRD v0.8 '막' 연속 2번까지", () => {
       await expect(block(A).locator('.skill-streak')).toHaveText(n === 2 ? '⏸️ 연속 사용 2/2' : `연속 사용 ${n}/2`);
       await expect(block(B).locator('.skill-streak')).toHaveText('연속 사용 0/2'); // 남의 횟수는 안 보임
     }
-    await expect(WA.locator('#team-block')).toBeHidden();
     // 기 부족 잠금(점선)과 연속 사용 잠금(실선·빗금)은 모양이 다르다
     await expect(block(A)).toHaveClass(/is-resting/);
     await expect(block(A)).not.toHaveClass(/is-lacking/);
     await expect(A.locator('.skill-btn[data-skill="에"]')).toHaveClass(/is-lacking/);
     expect(await block(A).evaluate((b) => getComputedStyle(b).borderStyle)).toBe('solid');
     expect(await A.locator('.skill-btn[data-skill="에"]').evaluate((b) => getComputedStyle(b).borderStyle)).toBe('dashed');
-    await expect(WA.locator('#watch-notice')).toHaveText('👀 관전 중 채팅을 하며 응원해 주세요.');
     for (const p of players) await expect(p.locator('#team-block')).toBeHidden();
-    expect(JSON.stringify(await WA.evaluate(() => state.room))).not.toContain('"streak"');
+    for (const p of players) expect(JSON.stringify(await p.evaluate(() => state.room))).not.toContain('"streak"');
     await expect(block(A)).toBeDisabled();
     expect((await A.emitAck('round:submit', { round: await A.evaluate(() => state.room.round), skill: '막' })).ok).toBe(false);
     // B가 받은 상태에는 A의 연속 횟수가 없다

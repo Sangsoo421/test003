@@ -11,8 +11,8 @@ test.describe('진행만 하는 호스트', () => {
     const code = host.url().split('/').pop();
     await host.waitScreen('screen-join');
     await expect(host.locator('#host-only-option')).toBeVisible();
-    // 방을 만든 사람에게는 관전 대신 진행만 하기가 보인다
-    await expect(host.locator('#role-spectator-option')).toBeHidden();
+    // v3(연습 게임)에는 관전만 하기가 없다
+    await expect(host.locator('#role-spectator')).toHaveCount(0);
     // 진행자는 사업부·캐릭터를 고르지 않는다
     await host.check('#input-host-only');
     await expect(host.locator('#division-fieldset')).toBeHidden();

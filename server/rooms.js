@@ -12,7 +12,7 @@ const CODE_LENGTH = 6;
 const NICKNAME_MAX = 10;
 const AVATAR_COUNT = 20;
 const MAX_PLAYERS = 8;
-const MAX_SPECTATORS = 50; // 순수 관전자 (참가자 8명·방장과 별도)
+const MAX_SPECTATORS = 0; // v3(연습 게임)에는 관전이 없다. 참가자는 최대 8명.
 
 // 이름 대신 고르는 사업부. 참가자는 사업부 하나에 한 명, 관전자는 같은 사업부를 여럿이 고를 수 있다.
 // public/app.js에도 같은 목록이 있다 (단위 테스트가 같은지 확인).
@@ -166,7 +166,7 @@ function parseDivision(value) {
 // 입장: 닉네임 대신 사업부를 고른다. 이름은 서버가 정한다.
 // - player: 사업부 이름 그대로 (사업부마다 한 명)
 // - host: 진행만 하는 방장 "○○ 방장"
-// - spectator: 순수 관전자 "○○ 관전1", "○○ 관전2" … (최대 MAX_SPECTATORS명)
+// - spectator: v3(연습 게임)에서는 받지 않는다 (MAX_SPECTATORS = 0)
 const HOST_NAME = '진행자';
 
 function joinRoom(room, { secret, avatarId, role = 'player', id }) {
@@ -180,11 +180,12 @@ function joinRoom(room, { secret, avatarId, role = 'player', id }) {
     // v3(연습 게임): 사업부 대신 고른 캐릭터의 이름이 참가자 이름이 된다.
     const name = avatarName(avatarId);
     if (!name) return { error: '캐릭터를 골라 주세요.' };
-    if (isFull(room)) return { error: `참가자가 가득 찼습니다. (최대 ${MAX_PLAYERS}명) 관전으로 입장할 수 있어요.` };
+    if (isFull(room)) return { error: `참가자가 가득 찼습니다. (최대 ${MAX_PLAYERS}명)` };
     if (takenAvatars(room).includes(avatarId)) return { error: '다른 참가자가 먼저 고른 캐릭터입니다. 다른 캐릭터를 골라 주세요.' };
     return addPlayer(room, { secret, nickname: name, avatarId, playing: true, division: null, ...extra });
   }
-  if (spectatorsFull(room)) return { error: `관전석이 가득 찼습니다. (최대 ${MAX_SPECTATORS}명)` };
+  // v3(연습 게임): 관전 입장은 받지 않는다.
+  if (spectatorsFull(room)) return { error: `연습 게임은 관전 없이 최대 ${MAX_PLAYERS}명까지 참가해요.` };
   const used = new Set(room.players.map((p) => nicknameKey(p.nickname)));
   let n = 1;
   while (used.has(nicknameKey(`관전${n}`))) n += 1;

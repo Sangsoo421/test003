@@ -142,10 +142,11 @@ test.describe('보안·입력 처리', () => {
       { division: NAMES[1], role: 'spectator', avatarId: 'char-03', hostOnly: 'yes' },
     ]) {
       const res = await evil.emitAck('room:join', { code, ...payload });
-      if (payload.role === 'spectator') continue; // 관전자 입장은 정상 (hostOnly는 true일 때만 본다)
+      // v3(연습 게임)에는 관전 입장도 없다
       expect(res.ok, JSON.stringify(payload)).toBe(false);
     }
-    expect(await evil.evaluate(() => state.room && state.room.players.map((p) => p.nickname))).toEqual([NAMES[0], '관전1']);
+    expect(await evil.evaluate(() => state.room)).toBe(null); // 아무 입장도 받아들여지지 않았다
+    expect(await host.evaluate(() => state.room.players.map((p) => p.nickname))).toEqual([NAMES[0]]);
     expect(await host.locator('main img[src="x"]').count()).toBe(0);
     expect(dialogs).toBe(0);
   });
