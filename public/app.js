@@ -1862,8 +1862,10 @@ function render() {
   const inGame = Boolean(room) && (room.status === 'choosing' || room.status === 'revealing');
   $('status-panel').hidden = !inGame || state.rulesOpen;
   Sound.setTrack(room ? STATUS_TRACK[room.status] : 'lobby');
-  renderChatButton();
-  if (!room) return;
+  if (!room) {
+    renderChatButton();
+    return;
+  }
 
   document.querySelectorAll('.host-only').forEach((node) => {
     if (node.id !== 'btn-next') node.hidden = !room.isHost;
@@ -1875,6 +1877,9 @@ function render() {
 
   if (room.status === 'revealing') startReveal(room);
   else stopReveal();
+  // 연출 단계(state.reveal.phase)가 정해진 뒤에 채팅 권한을 본다.
+  // (결과 화면에서 새로고침한 아웃된 참가자도 바로 채팅 줄이 뜨게)
+  renderChatButton();
 
   if (inGame) renderStatusPanel(room);
   if (room.status === 'lobby') renderLobby(room);

@@ -169,6 +169,11 @@ test('@smoke 채팅: 관전자의 말은 같은 사업부 대표 캐릭터에, �
   await expect(W.locator('#chat-bar')).toBeHidden();
   await W.click('#btn-chat');
   await expect(W.locator('#chat-bar')).toBeVisible();
+  // 결과 화면에서 새로고침한 아웃된 참가자도 채팅 줄이 바로 뜬다
+  await C.reload();
+  await C.waitScreen('screen-reveal');
+  await expect(C.locator('#btn-chat')).toBeVisible();
+  await expect(C.locator('#chat-bar')).toBeVisible();
 });
 
 test('채팅: 같은 사업부 참가자가 없는 관전자는 이름을 달고 위쪽에, 화면 말풍선은 10개까지', async ({ game }) => {
