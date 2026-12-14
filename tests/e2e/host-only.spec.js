@@ -5,8 +5,7 @@ const { test, expect } = require('./helpers');
 test.describe('진행만 하는 호스트', () => {
   test('@smoke 방을 만든 사람은 캐릭터 없이 진행만 하고, 참가자 2명으로 게임이 끝까지 진행됨', async ({ game }) => {
     const host = await game.player('진행자');
-    await host.goto(`${game.base}/`);
-    await host.click('#btn-create');
+    await host.newRoom();
     await host.waitForURL(/\/room\/[A-Z0-9]+$/);
     const code = host.url().split('/').pop();
     await host.waitScreen('screen-join');

@@ -188,3 +188,34 @@ test("v3: 관전자는 사업부가 없어 '막' 연속 횟수를 받지 않고,
   assert.equal(rooms.publicState(room, p1.id).myBlockStreak, 1);
   assert.ok(!JSON.stringify(rooms.publicState(room, w1.id)).includes('"streak"'));
 });
+
+test('v3 사업부 연습방: 사업부마다 고정 코드, 처음 열 때 만들어지고 처음 들어온 사람이 방장 후보', () => {
+  assert.equal(rooms.PRACTICE_CODES.length, D.length);
+  for (const code of rooms.PRACTICE_CODES) assert.match(code, /^[A-HJKMNP-Z2-9]{6}$/, '헷갈리는 글자 없음');
+  const before = rooms.practiceRooms();
+  assert.deepEqual(before.map((r) => r.division), [...D]);
+  for (const r of before) assert.ok(r.status === 'empty' || rooms.getRoom(r.code));
+  // 없는 코드는 열리지 않고, 연습방 코드는 소문자·공백도 받아 그 방을 만든다
+  assert.equal(rooms.openRoom('NOPE99'), null);
+  assert.equal(rooms.practiceDivision('__proto__'), null);
+  const code = rooms.PRACTICE_CODES[2];
+  const room = rooms.openRoom(` ${code.toLowerCase()} `);
+  assert.equal(room.code, code);
+  assert.equal(room.division, D[2]);
+  assert.equal(room.creatorSecret, null);
+  assert.equal(room.hostId, null);
+  assert.equal(rooms.openRoom(code), room, '같은 방을 돌려줌');
+  assert.equal(rooms.publicState(room, null).division, D[2]);
+  // 목록: 인원과 상태
+  const a = rooms.joinRoom(room, { secret: 'pa', avatarId: avatar(0) }).player;
+  rooms.joinRoom(room, { secret: 'pb', avatarId: avatar(1) });
+  let entry = rooms.practiceRooms().find((r) => r.code === code);
+  assert.deepEqual([entry.players, entry.status], [2, 'lobby']);
+  room.hostId = a.id;
+  assert.ok(game.startGame(room).ok);
+  entry = rooms.practiceRooms().find((r) => r.code === code);
+  assert.equal(entry.status, 'choosing');
+  rooms.deleteRoom(code);
+  entry = rooms.practiceRooms().find((r) => r.code === code);
+  assert.deepEqual([entry.players, entry.status], [0, 'empty']);
+});

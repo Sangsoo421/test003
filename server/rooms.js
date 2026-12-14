@@ -86,9 +86,37 @@ function newPublicId() {
   return `p${crypto.randomBytes(8).toString('hex')}`;
 }
 
-function createRoom(creatorSecret) {
+// v3(연습 게임): 사업부마다 미리 정해 둔 연습방. 시작 화면에서 사업부를 누르면 그 방으로 들어간다.
+// 방은 처음 누가 들어올 때 만들어지고(비면 다른 방처럼 정리됨), 먼저 입장한 사람이 호스트가 된다.
+// 코드는 헷갈리는 글자(0 O 1 I L) 없이 고정한다.
+const PRACTICE_CODES = Object.freeze(['PRACTA', 'PRACTB', 'PRACTC', 'PRACTD', 'PRACTE', 'PRACTF', 'PRACTG', 'PRACTH']);
+
+function practiceDivision(code) {
+  const i = PRACTICE_CODES.indexOf(normalizeCode(code));
+  return i === -1 ? null : DIVISIONS[i];
+}
+
+// 연습방이면 (없을 때 만들어서) 돌려준다. 다른 코드는 기존 방만.
+function openRoom(code) {
+  const room = getRoom(code);
+  if (room) return room;
+  const division = practiceDivision(code);
+  return division ? createRoom(null, { code: normalizeCode(code), division }) : null;
+}
+
+// 시작 화면의 연습방 목록: 사업부, 코드, 참가 인원(나가지 않은 참가자), 상태
+function practiceRooms() {
+  return PRACTICE_CODES.map((code, i) => {
+    const room = getRoom(code);
+    const players = room ? playingPlayers(room).filter((p) => !p.left).length : 0;
+    return { code, division: DIVISIONS[i], players, status: room && players ? room.status : 'empty' };
+  });
+}
+
+function createRoom(creatorSecret, { code = generateCode(), division = null } = {}) {
   const room = {
-    code: generateCode(),
+    code,
+    division, // 연습방의 사업부 (일반 방은 null)
     hostId: null, // 호스트의 공개 ID. 방을 만든 사람이 입장하면 정해진다.
     creatorSecret, // 방을 만든 사람의 비밀 값 (입장 전 호스트 판별용, 밖으로 보내지 않음)
     status: 'lobby', // "lobby" | "choosing" | "revealing" | "finished"
@@ -262,6 +290,7 @@ function publicState(room, viewerId, extra = {}) {
   const showResult = room.status === 'revealing' || room.status === 'finished';
   return {
     code: room.code,
+    division: room.division || null, // 연습방의 사업부 (일반 방은 null)
     hostId: room.hostId,
     status: room.status,
     round: room.round,
@@ -309,6 +338,10 @@ module.exports = {
   spectatorsFull,
   normalizeNickname,
   createRoom,
+  PRACTICE_CODES,
+  practiceDivision,
+  openRoom,
+  practiceRooms,
   getRoom,
   count,
   allRooms,

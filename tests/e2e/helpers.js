@@ -124,11 +124,20 @@ function decorate(page, { name, context, base: baseUrl }) {
       if (await page.locator('#screen-rules').isVisible()) await page.click('#btn-rules-close');
     },
 
-    async createRoom(nickname, avatarIndex = 0, options = {}) {
+    // 테스트끼리 겹치지 않게 따로 쓰는 방을 만들고 그 입장 화면으로 간다.
+    // (v3 화면에는 방 만들기가 없고 사업부 연습방만 있다. 서버의 room:create는 남아 있다)
+    async newRoom() {
       await page.goto(`${baseUrl}/`);
-      await page.click('#btn-create');
-      await page.waitForURL(/\/room\/[A-Z0-9]+$/);
-      const code = page.url().split('/').pop();
+      await page.waitScreen('screen-start');
+      const res = await page.emitAck('room:create');
+      if (!res.ok) throw new Error(`room:create 실패: ${JSON.stringify(res)}`);
+      await page.goto(`${baseUrl}/room/${res.code}`);
+      await page.waitScreen('screen-join');
+      return res.code;
+    },
+
+    async createRoom(nickname, avatarIndex = 0, options = {}) {
+      const code = await page.newRoom();
       await page.joinForm(nickname, avatarIndex, options);
       return code;
     },

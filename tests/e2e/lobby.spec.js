@@ -24,14 +24,46 @@ test.describe('F-01 ~ F-02 방 만들기와 공유', () => {
     await expect(guest.locator('#join-code')).toHaveText(code);
   });
 
-  test('F-02 시작 화면의 방 코드 입력으로 입장', async ({ game }) => {
-    const host = await game.player('호스트');
-    const code = await host.createRoom('호스트', 0);
-    const guest = await game.player('손님');
-    await guest.goto(`${game.base}/`);
-    await guest.fill('#input-code', ` ${code.toLowerCase()} `);
-    await guest.press('#input-code', 'Enter');
-    await guest.waitScreen('screen-join');
+  test('@smoke v3 사업부 연습방: 시작 화면에서 사업부를 누르면 그 방으로, 먼저 들어온 사람이 방장', async ({ game }) => {
+    const A = await game.player('A');
+    await A.goto(`${game.base}/`);
+    await A.waitScreen('screen-start');
+    await expect(A.locator('#btn-create')).toHaveCount(0); // 방 만들기 없음
+    await expect(A.locator('#input-code')).toHaveCount(0);
+    const rooms = A.locator('.practice-btn');
+    await expect(rooms).toHaveCount(8);
+    await expect(rooms.first().locator('.practice-name')).toHaveText('선강사업부');
+    const mine = A.locator('.practice-btn', { hasText: '압연사업부' });
+    await expect(mine.locator('.practice-status')).toHaveText('⚪ 비어 있음');
+    const box = await mine.boundingBox();
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    await mine.click();
+    await A.waitScreen('screen-join');
+    expect(A.url()).toMatch(/\/room\/PRACTB$/);
+    await expect(A.locator('#join-room-name')).toHaveText('압연사업부 연습방');
+    await expect(A.locator('#topbar-code')).toHaveText('압연사업부 연습방');
+    await expect(A.locator('#host-only-option')).toBeVisible(); // 첫 사람은 진행만 하기도 고를 수 있다
+    await A.pickJoin(null, 0);
+    await A.click('#btn-join');
+    await A.waitForFunction(() => state.room && state.room.isHost, null, { polling: 50 });
+
+    // 두 번째 사람: 목록에 인원이 보이고, 방장이 아니며 진행만 하기도 없다
+    const B = await game.player('B');
+    await B.goto(`${game.base}/`);
+    const sameRoom = B.locator('.practice-btn', { hasText: '압연사업부' });
+    await expect(sameRoom.locator('.practice-status')).toHaveText('🟢 1명 대기 중');
+    await sameRoom.click();
+    await B.waitScreen('screen-join');
+    await expect(B.locator('#host-only-option')).toBeHidden();
+    await B.pickJoin(null, 1);
+    await B.click('#btn-join');
+    await B.waitForFunction(() => state.room && state.room.players.length === 2, null, { polling: 50 });
+    expect(await B.evaluate(() => state.room.isHost)).toBe(false);
+    await expect(A.locator('#lobby-players li')).toHaveCount(2);
+    // 다른 사업부 방은 따로다
+    const C = await game.player('C');
+    await C.goto(`${game.base}/`);
+    await expect(C.locator('.practice-btn', { hasText: '선강사업부' }).locator('.practice-status')).toHaveText('⚪ 비어 있음');
   });
 
   test('F-02 링크 복사 버튼과 QR 코드가 같은 링크(내부 IP)를 담는다', async ({ game }) => {
@@ -208,8 +240,7 @@ test.describe('F-05 ~ F-10 대기실과 룰 안내', () => {
 
   test('F-08 처음 입장할 때만 룰 안내 자동 표시, 이후 룰 버튼으로 다시 보기', async ({ game }) => {
     const host = await game.player('호스트');
-    await host.goto(`${game.base}/`);
-    await host.click('#btn-create');
+    await host.newRoom();
     await host.waitScreen('screen-join');
     await host.pickJoin(NAMES[0], 0);
     await host.click('#btn-join');
@@ -219,8 +250,7 @@ test.describe('F-05 ~ F-10 대기실과 룰 안내', () => {
     await host.reload();
     await host.waitScreen('screen-lobby');
     // 같은 기기에서 다른 방에 처음 들어가도 다시 뜨지 않음
-    await host.goto(`${game.base}/`);
-    await host.click('#btn-create');
+    await host.newRoom();
     await host.waitScreen('screen-join');
     await host.pickJoin(NAMES[1], 1);
     await host.click('#btn-join');
@@ -297,8 +327,7 @@ test.describe('F-29 호스트 승계와 나가기', () => {
   test('F-29 방을 만든 사람이 입장 전에 나가면, 먼저 들어온 참가자가 호스트가 되어야 함', async ({ game }) => {
     // 만든 사람이 입장 화면에 있는 동안 손님이 먼저 입장 → 만든 사람이 입장하지 않고 나감
     const creator = await game.player('만든이');
-    await creator.goto(`${game.base}/`);
-    await creator.click('#btn-create');
+    await creator.newRoom();
     await creator.waitScreen('screen-join');
     const code = creator.url().split('/').pop();
     const a = await game.player('A');

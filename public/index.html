@@ -43,20 +43,18 @@
         <p class="practice-badge">🥋 연습 게임</p>
         <p class="tagline">아·막·파! 친구들과 각자 휴대폰으로 즐기는 기 모으기 배틀</p>
       </div>
-      <button type="button" id="btn-create" class="btn btn-primary btn-large">방 만들기</button>
-      <form id="form-code" class="card stack" novalidate>
-        <label for="input-code">방 코드로 들어가기</label>
-        <div class="row">
-          <input id="input-code" class="input input-code" type="text" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="예: K7QM2X">
-          <button type="submit" class="btn btn-secondary">입장</button>
-        </div>
-      </form>
+      <section class="practice-rooms" aria-labelledby="practice-title">
+        <h3 id="practice-title" class="practice-title">내 사업부 연습방에 들어가세요</h3>
+        <p class="hint">먼저 들어온 사람이 방장이 돼요. 방마다 최대 8명.</p>
+        <div id="practice-grid" class="practice-grid"></div>
+      </section>
       <p id="start-error" class="error" role="alert"></p>
     </section>
 
     <!-- S-02 입장 -->
     <section id="screen-join" class="screen" aria-labelledby="join-title" hidden>
       <h2 id="join-title" tabindex="-1">입장하기</h2>
+      <p id="join-room-name" class="join-room-name" hidden></p>
       <p class="muted">방 코드 <strong id="join-code" class="code-chip"></strong></p>
       <p id="join-notice" class="notice" hidden></p>
       <form id="form-join" class="stack" novalidate>

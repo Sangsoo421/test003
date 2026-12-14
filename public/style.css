@@ -562,6 +562,61 @@ legend {
 }
 
 /* v3 연습 게임 표시 */
+.practice-rooms {
+  display: grid;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+
+.practice-title {
+  margin: 0;
+  font-size: var(--fs-lg);
+}
+
+.practice-rooms .hint {
+  margin: 0;
+}
+
+.practice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+.practice-btn {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 64px;
+  text-align: left;
+}
+
+.practice-name {
+  font-size: var(--fs-md);
+  word-break: keep-all;
+}
+
+.practice-status {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.practice-btn.is-playing {
+  border-color: var(--primary);
+}
+
+.practice-btn.is-waiting {
+  border-color: var(--safe);
+}
+
+.join-room-name {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 800;
+  color: var(--accent);
+}
+
 .practice-badge {
   display: inline-block;
   margin: var(--sp-2) 0;

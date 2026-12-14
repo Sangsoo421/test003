@@ -57,9 +57,9 @@ test.describe('화면별 스크린샷·반응형·접근성', () => {
     const issues = [];
     const host = await game.player('호스트');
     await host.goto(`${game.base}/`);
+    await expect(host.locator('.practice-btn')).toHaveCount(8); // 사업부 연습방 목록
     await audit(host, 'S01-start', issues);
-    await host.click('#btn-create');
-    await host.waitScreen('screen-join');
+    await host.newRoom();
     await host.pickJoin(NAMES[0], 0);
     await audit(host, 'S02-join', issues);
     await host.click('#btn-join');

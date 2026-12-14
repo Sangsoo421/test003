@@ -93,8 +93,10 @@ app.get('/room/:code', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.h
 // F-02: 방 링크 QR 코드 (SVG)
 app.get('/qr/:code', async (req, res) => {
   const room = rooms.getRoom(req.params.code);
-  if (!room) return res.status(404).end();
-  const svg = await QRCode.toString(roomUrl(room.code, req.headers), { type: 'svg', margin: 1 });
+  // 연습방은 아직 아무도 없어도 주소가 정해져 있다.
+  const code = room ? room.code : rooms.practiceDivision(req.params.code) ? req.params.code.trim().toUpperCase() : null;
+  if (!code) return res.status(404).end();
+  const svg = await QRCode.toString(roomUrl(code, req.headers), { type: 'svg', margin: 1 });
   res.type('image/svg+xml').send(svg);
 });
 
@@ -313,6 +315,8 @@ io.on('connection', (socket) => {
     });
   };
 
+  // v3(연습 게임) 화면에는 방 만들기가 없고 사업부 연습방으로 들어간다.
+  // 이 요청은 따로 쓰는 방(E2E 테스트가 서로 겹치지 않게 쓰는 방 등)을 만들 때만 쓴다.
   socket.on('room:create', (ack) => {
     if (rooms.count() >= MAX_ROOMS) {
       return reply(ack, { ok: false, error: '지금은 방이 너무 많습니다. 잠시 뒤에 다시 시도해 주세요.' });
@@ -322,9 +326,15 @@ io.on('connection', (socket) => {
     reply(ack, { ok: true, code: room.code });
   });
 
+  // v3(연습 게임): 시작 화면의 사업부 연습방 목록 (인원·상태)
+  socket.on('practice:list', (ack) => reply(ack, { ok: true, rooms: rooms.practiceRooms() }));
+
   // 링크로 들어왔거나 새로고침했을 때: 이미 참가한 사람이면 자리로 돌려보낸다 (F-06).
+  // 사업부 연습방은 처음 들어오는 사람이 있을 때 만든다.
   socket.on('room:enter', (payload, ack) => {
-    const room = rooms.getRoom(payload && payload.code);
+    const existed = rooms.getRoom(payload && payload.code);
+    const room = rooms.openRoom(payload && payload.code);
+    if (room && !existed) scheduleCleanup(room.code);
     if (!room) return reply(ack, { ok: false, error: '방을 찾을 수 없습니다. 방 코드를 확인해 주세요.' });
     if (me(room)) {
       attach(socket, room);
@@ -337,6 +347,7 @@ io.on('connection', (socket) => {
       ok: true,
       member: false,
       code: room.code,
+      division: room.division || null,
       status: room.status,
       takenAvatars: rooms.takenAvatars(room),
       takenDivisions: rooms.takenDivisions(room),
@@ -351,7 +362,9 @@ io.on('connection', (socket) => {
     const { code, division, avatarId, hostOnly } = payload || {};
     // role: 'player'(게임 참가) | 'spectator'(관전만) | 'host'(진행만 하는 방장). 예전 hostOnly: true도 받는다.
     const role = hostOnly === true ? 'host' : payload && typeof payload.role === 'string' ? payload.role : 'player';
-    const room = rooms.getRoom(code);
+    const existed = rooms.getRoom(code);
+    const room = rooms.openRoom(code);
+    if (room && !existed) scheduleCleanup(room.code);
     if (!room) return reply(ack, { ok: false, error: '방을 찾을 수 없습니다. 방 코드를 확인해 주세요.' });
     if (!me(room)) {
       const becomesHost = willBeHost(room);

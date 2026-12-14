@@ -180,6 +180,7 @@ function showScreen(id) {
     const heading = $(id).querySelector('h1, h2');
     if (heading) heading.focus({ preventScroll: true });
     window.scrollTo(0, 0);
+    if (id === 'screen-start') loadPracticeRooms();
   }
 }
 
@@ -283,24 +284,62 @@ function goStart(errorMessage) {
   showScreen('screen-start');
 }
 
-$('btn-create').addEventListener('click', () => {
-  socket.emit('room:create', (res) => {
-    if (!res || !res.ok) return goStart((res && res.error) || '방을 만들지 못했습니다. 다시 시도해 주세요.');
-    history.pushState(null, '', `/room/${res.code}`);
-    enterRoom(res.code);
-  });
-});
+// v3(연습 게임): 방 만들기 대신 사업부마다 정해진 연습방에 들어간다. 먼저 들어온 사람이 방장.
+// 목록(인원·상태)은 시작 화면이 보이는 동안 몇 초마다 새로 받는다.
+const PRACTICE_REFRESH_MS = 5000;
+let practiceTimer = null;
 
-$('form-code').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const code = $('input-code').value.trim().toUpperCase();
-  if (!code) {
-    $('start-error').textContent = '방 코드를 입력해 주세요.';
-    return;
-  }
-  history.pushState(null, '', `/room/${encodeURIComponent(code)}`);
+function practiceStatusText(r) {
+  if (r.status === 'empty') return '⚪ 비어 있음';
+  if (r.players >= 8) return `🔒 ${r.players}명 · 가득 참`;
+  if (r.status === 'lobby') return `🟢 ${r.players}명 대기 중`;
+  return `🎮 ${r.players}명 게임 중`;
+}
+
+function renderPracticeRooms(list) {
+  const grid = $('practice-grid');
+  grid.replaceChildren(
+    ...list.map((r) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-secondary practice-btn';
+      btn.dataset.practice = r.code;
+      btn.classList.toggle('is-playing', r.status !== 'empty' && r.status !== 'lobby');
+      btn.classList.toggle('is-waiting', r.status === 'lobby');
+      const name = document.createElement('strong');
+      name.className = 'practice-name';
+      name.textContent = r.division;
+      const status = document.createElement('span');
+      status.className = 'practice-status';
+      status.textContent = practiceStatusText(r);
+      btn.append(name, status);
+      btn.setAttribute('aria-label', `${r.division} 연습방, ${status.textContent.replace(/^\S+ /, '')}`);
+      return btn;
+    }),
+  );
+}
+
+function loadPracticeRooms() {
+  clearTimeout(practiceTimer);
+  if ($('screen-start').hidden) return;
+  socket.emit('practice:list', (res) => {
+    if (res && res.ok) renderPracticeRooms(res.rooms);
+    practiceTimer = setTimeout(loadPracticeRooms, PRACTICE_REFRESH_MS);
+  });
+}
+
+$('practice-grid').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-practice]');
+  if (!btn) return;
+  const code = btn.dataset.practice;
+  history.pushState(null, '', `/room/${code}`);
   enterRoom(code);
 });
+
+// 방 이름: 연습방은 사업부 이름, 따로 만든 방은 코드
+function roomLabel(code, division) {
+  return division ? `${division} 연습방` : `방 ${code}`;
+}
 
 // ---------- 방 들어가기 ----------
 function enterRoom(code) {
@@ -318,6 +357,9 @@ function showJoin(info) {
   state.code = info.code;
   stopReveal();
   $('join-code').textContent = info.code;
+  state.joinDivision = info.division || null;
+  $('join-room-name').textContent = info.division ? `${info.division} 연습방` : '';
+  $('join-room-name').hidden = !info.division;
   $('join-error').textContent = '';
   // 방을 만든 사람: 게임 참가 / 진행만 하기. 그 밖의 사람: 게임 참가만 (v3 연습 게임에는 관전이 없다).
   $('host-only-option').hidden = !info.canHostOnly;
@@ -1819,7 +1861,7 @@ function renderQuickChats() {
 // ---------- 서버 상태 반영 ----------
 function render() {
   const room = state.room;
-  $('topbar-code').textContent = state.code ? `방 ${state.code}` : '';
+  $('topbar-code').textContent = state.code ? roomLabel(state.code, room ? room.division : state.joinDivision) : '';
   const inGame = Boolean(room) && (room.status === 'choosing' || room.status === 'revealing');
   $('status-panel').hidden = !inGame || state.rulesOpen;
   Sound.setTrack(room ? STATUS_TRACK[room.status] : 'lobby');
