@@ -2,6 +2,9 @@
 
 // 방·플레이어 상태 관리. 데이터 모델은 PRD §6을 따른다.
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 
 // 헷갈리는 글자(0/O, 1/I/L)를 뺀 방 코드 문자 집합
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -40,6 +43,20 @@ function generateCode() {
 
 function normalizeCode(code) {
   return typeof code === 'string' ? code.trim().toUpperCase() : '';
+}
+
+// v3(연습 게임): 사업부를 고르지 않고 캐릭터 이름이 참가자 이름이 된다.
+// 캐릭터 이름은 브라우저와 같은 public/avatar-data.js에서 읽는다 (scripts/generate-avatars.js가 만든 파일).
+const AVATAR_NAMES = Object.freeze(
+  Object.fromEntries(
+    vm
+      .runInNewContext(`${fs.readFileSync(path.join(__dirname, '..', 'public', 'avatar-data.js'), 'utf8')};AVATARS`)
+      .map((a) => [a.id, a.name]),
+  ),
+);
+
+function avatarName(avatarId) {
+  return typeof avatarId === 'string' && Object.prototype.hasOwnProperty.call(AVATAR_NAMES, avatarId) ? AVATAR_NAMES[avatarId] : null;
 }
 
 function avatarIds() {
@@ -152,27 +169,26 @@ function parseDivision(value) {
 // - spectator: 순수 관전자 "○○ 관전1", "○○ 관전2" … (최대 MAX_SPECTATORS명)
 const HOST_NAME = '진행자';
 
-function joinRoom(room, { secret, division, avatarId, role = 'player', id }) {
+function joinRoom(room, { secret, avatarId, role = 'player', id }) {
   if (!ROLES.includes(role)) return { error: '입장 방법을 골라 주세요.' };
   const extra = id ? { id } : {};
-  // 진행자(진행만 하기)는 사업부를 고르지 않는다. 화면 목록에도 나오지 않는다.
+  // 진행자(진행만 하기)는 캐릭터를 고르지 않는다. 화면 목록에도 나오지 않는다.
   if (role === 'host') {
     return addPlayer(room, { secret, nickname: HOST_NAME, playing: false, division: null, ...extra });
   }
-  const name = parseDivision(division);
-  if (!name) return { error: '사업부를 골라 주세요.' };
   if (role === 'player') {
+    // v3(연습 게임): 사업부 대신 고른 캐릭터의 이름이 참가자 이름이 된다.
+    const name = avatarName(avatarId);
+    if (!name) return { error: '캐릭터를 골라 주세요.' };
     if (isFull(room)) return { error: `참가자가 가득 찼습니다. (최대 ${MAX_PLAYERS}명) 관전으로 입장할 수 있어요.` };
-    if (takenDivisions(room).includes(name)) {
-      return { error: '이미 다른 참가자가 고른 사업부입니다. 관전으로 입장하거나 다른 사업부를 골라 주세요.' };
-    }
-    return addPlayer(room, { secret, nickname: name, avatarId, playing: true, division: name, ...extra });
+    if (takenAvatars(room).includes(avatarId)) return { error: '다른 참가자가 먼저 고른 캐릭터입니다. 다른 캐릭터를 골라 주세요.' };
+    return addPlayer(room, { secret, nickname: name, avatarId, playing: true, division: null, ...extra });
   }
   if (spectatorsFull(room)) return { error: `관전석이 가득 찼습니다. (최대 ${MAX_SPECTATORS}명)` };
   const used = new Set(room.players.map((p) => nicknameKey(p.nickname)));
   let n = 1;
-  while (used.has(nicknameKey(`${name} 관전${n}`))) n += 1;
-  return addPlayer(room, { secret, nickname: `${name} 관전${n}`, playing: false, spectator: true, division: name, ...extra });
+  while (used.has(nicknameKey(`관전${n}`))) n += 1;
+  return addPlayer(room, { secret, nickname: `관전${n}`, playing: false, spectator: true, division: null, ...extra });
 }
 
 // F-03(닉네임), F-04(캐릭터), 최대 인원, F-05(게임 중 입장은 관전 대기)
@@ -283,6 +299,8 @@ module.exports = {
   DIVISIONS,
   HOST_NAME,
   avatarIds,
+  avatarName,
+  AVATAR_NAMES,
   joinRoom,
   parseDivision,
   takenDivisions,

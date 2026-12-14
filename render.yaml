@@ -2,7 +2,7 @@
 # 방 정보는 서버 메모리에 있으므로 인스턴스는 반드시 1개로 둔다.
 services:
   - type: web
-    name: dragonball-game
+    name: dragonball-v3 # v3(연습 게임). v2 서비스(dragonball-v2)와 따로 배포한다.
     runtime: node
     plan: free
     buildCommand: npm ci --omit=dev

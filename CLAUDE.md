@@ -14,6 +14,8 @@ A real-time multiplayer mobile web version of the "드래곤볼(아·막·파)" 
   - Every bug found in the review is fixed: the leak of other players' choices, skill-name validation (see "Player identity" and `judge.js` below), and the ones listed under "Fixed after the stage 4 review".
   - **Added after stage 4 (PRD v0.2, branch `v2`):** the '원' (원기옥) ultimate skill with its own reveal effect, and chat shown as speech bubbles next to each sender's character (F-34 to F-37).
 
+**This branch is v3, the practice version (연습 게임).** It is v2 with one change: nobody picks a division (사업부). A player's name is the name of the avatar they pick (`rooms.avatarName()`, read from `public/avatar-data.js`), a spectator is `"관전N"`, and the host-only host is still `"진행자"`. Every player and spectator has `division: null`, so the division-based features stay in the code but never trigger: no `#division-grid`, no "📣 <division> 화이팅!" quick chat, spectator bubbles always float (`anchorId: null`), and spectators get no `teamBlock`. The start screen shows a "🥋 연습 게임" badge. v2 keeps its own branch and Render service (dragonball-v2); v3 deploys as a separate service (`render.yaml` name `dragonball-v3`). Where this file still describes divisions below, read it as v2 behaviour that v3 turns off. E2E `NAMES` in `helpers.js` are the avatar names 강철·노을·번개·해솔·다온·바위·하늬·청풍 (lobby player i picks avatar i).
+
 **This is not the quiz game.** The parent folder's `CLAUDE.md` is about the quiz game, which is built differently: no server, runs from `file://`, a `QUESTIONS` data file, and quiz-content guidelines. None of that applies here, and neither do the quiz `/quiz-*` commands.
 
 ## Commands

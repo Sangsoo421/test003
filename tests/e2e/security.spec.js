@@ -121,7 +121,7 @@ test.describe('서버 검증: 화면을 거치지 않은 소켓 요청', () => {
 });
 
 test.describe('보안·입력 처리', () => {
-  test('@smoke 이름은 정해진 사업부만: HTML·임의 이름·이상한 입장 방법은 서버가 거부, 이름은 글자로만 표시', async ({ game }) => {
+  test('@smoke v3 이름은 캐릭터 이름만: HTML·임의 이름·없는 캐릭터·이상한 입장 방법은 서버가 거부, 이름은 글자로만 표시', async ({ game }) => {
     const host = await game.player('호스트');
     let dialogs = 0;
     const code = await host.createRoom(NAMES[0], 0);
@@ -135,17 +135,17 @@ test.describe('보안·입력 처리', () => {
     await evil.goto(`${game.base}/room/${code}`);
     await evil.waitScreen('screen-join');
     for (const payload of [
-      { division: '<img src=x onerror=alert(1)>', avatarId: 'char-03' },
-      { nickname: '<b>x</b>', avatarId: 'char-03' },
-      { division: { toString: 1 }, avatarId: 'char-03' },
-      { division: NAMES[1], avatarId: 'char-03', role: '__proto__' },
+      { avatarId: '<img src=x onerror=alert(1)>' },
+      { nickname: '<b>x</b>', avatarId: { toString: 1 } },
+      { avatarId: '__proto__' },
+      { avatarId: 'char-03', role: '__proto__' },
       { division: NAMES[1], role: 'spectator', avatarId: 'char-03', hostOnly: 'yes' },
     ]) {
       const res = await evil.emitAck('room:join', { code, ...payload });
       if (payload.role === 'spectator') continue; // 관전자 입장은 정상 (hostOnly는 true일 때만 본다)
       expect(res.ok, JSON.stringify(payload)).toBe(false);
     }
-    expect(await evil.evaluate(() => state.room && state.room.players.map((p) => p.nickname))).toEqual([NAMES[0], `${NAMES[1]} 관전1`]);
+    expect(await evil.evaluate(() => state.room && state.room.players.map((p) => p.nickname))).toEqual([NAMES[0], '관전1']);
     expect(await host.locator('main img[src="x"]').count()).toBe(0);
     expect(dialogs).toBe(0);
   });

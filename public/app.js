@@ -160,7 +160,6 @@ const state = {
   selectedAvatar: null,
   takenAvatars: [],
   takenDivisions: [],
-  selectedDivision: null,
   rulesOpen: false,
   currentScreen: null,
   pick: { round: 0, skill: null, targetId: null }, // 결정 전에 고르고 있는 기술
@@ -366,30 +365,6 @@ function updateJoinInfo(info) {
   updateRole();
 }
 
-// 사업부: 게임 참가는 사업부마다 한 명이라 이미 참가한 사업부는 고를 수 없다. 관전·진행은 어느 사업부든 된다.
-function renderDivisionGrid() {
-  const grid = $('division-grid');
-  const player = joinRole() === 'player';
-  if (player && state.takenDivisions.includes(state.selectedDivision)) state.selectedDivision = null;
-  grid.replaceChildren();
-  for (const name of DIVISIONS) {
-    const taken = player && state.takenDivisions.includes(name);
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'division-option';
-    btn.dataset.division = name;
-    btn.disabled = taken;
-    btn.setAttribute('aria-pressed', String(state.selectedDivision === name));
-    btn.appendChild(el('span', name));
-    if (taken) btn.appendChild(el('span', '참가 중', 'taken'));
-    btn.addEventListener('click', () => {
-      state.selectedDivision = name;
-      grid.querySelectorAll('.division-option').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.division === name)));
-    });
-    grid.appendChild(btn);
-  }
-}
-
 function selectAvatar(id) {
   state.selectedAvatar = id;
   $('avatar-grid').querySelectorAll('.avatar-option').forEach((b) => {
@@ -421,11 +396,10 @@ function renderAvatarGrid() {
 }
 
 // 게임에 참가할 때만 캐릭터를 고른다 (진행만 하기·관전은 캐릭터 없음).
-// 진행만 하기는 사업부도 고르지 않는다 (서버가 이름을 "진행자"로 붙인다).
+// 진행만 하기는 캐릭터도 고르지 않는다 (서버가 이름을 "진행자"로 붙인다).
+// v3(연습 게임): 사업부는 고르지 않는다. 참가자는 고른 캐릭터의 이름으로, 관전자는 "관전N"으로 들어간다.
 function updateRole() {
   $('avatar-fieldset').hidden = joinRole() !== 'player';
-  $('division-fieldset').hidden = joinRole() === 'host';
-  renderDivisionGrid();
   if (joinRole() === 'player') renderAvatarGrid();
 }
 
@@ -448,18 +422,13 @@ socket.on('room:avatars', (info) => {
 $('form-join').addEventListener('submit', (e) => {
   e.preventDefault();
   const role = joinRole();
-  const division = role === 'host' ? null : state.selectedDivision;
-  if (!division && role !== 'host') {
-    $('join-error').textContent = '사업부를 골라 주세요.';
-    return;
-  }
   if (role === 'player' && !state.selectedAvatar) {
     $('join-error').textContent = '캐릭터를 골라 주세요.';
     return;
   }
   $('btn-join').disabled = true;
   const avatarId = role === 'player' ? state.selectedAvatar : null;
-  socket.emit('room:join', { code: state.code, division, avatarId, role }, (res) => {
+  socket.emit('room:join', { code: state.code, avatarId, role }, (res) => {
     $('btn-join').disabled = false;
     if (!res || !res.ok) {
       if (res && res.takenAvatars) {

@@ -9,15 +9,15 @@ test('@smoke 내 결과 한 줄: 맞은 사람·맞힌 사람·막은 사람·�
   // A 파→B (B 아: 명중·아웃), C 파→D (D 막: 막힘)
   await game.round(A, [[A, '파', B], [B, '아'], [C, '파', D], [D, '막']], players);
   await expect(B.locator('#my-result')).toHaveClass(/is-out/);
-  await expect(B.locator('#my-result-main')).toHaveText("😵 선강사업부님의 '파'에 맞아 아웃!");
-  await expect(A.locator('#my-result-main')).toHaveText('💥 압연사업부님을 맞혔어요!');
+  await expect(B.locator('#my-result-main')).toHaveText("😵 강철님의 '파'에 맞아 아웃!");
+  await expect(A.locator('#my-result-main')).toHaveText('💥 노을님을 맞혔어요!');
   // 아무도 날 노리지 않았으면 내 공격이 어떻게 됐는지가 제목
-  await expect(C.locator('#my-result-main')).toHaveText("🛡️ 내 '파'를 품질사업부님이 막았어요");
+  await expect(C.locator('#my-result-main')).toHaveText("🛡️ 내 '파'를 해솔님이 막았어요");
   await expect(D.locator('#my-result-main')).toHaveText('🛡️ 공격을 막아 살아남았어요!');
-  await expect(D.locator('#my-result-details')).toContainText("정비기술센터님의 '파'를 막았어요");
+  await expect(D.locator('#my-result-details')).toContainText("번개님의 '파'를 막았어요");
 
   // 맞은 카드에 누가 무엇으로 쐈는지, 화살표는 공격 수만큼 결과 아이콘과 함께
-  await expect(B.locator(`#arena-cards [data-player="${B.pid}"] .impact-from`)).toHaveText('← 선강의 파');
+  await expect(B.locator(`#arena-cards [data-player="${B.pid}"] .impact-from`)).toHaveText('← 강철의 파');
   await expect(B.locator('#arena-lines .arrow')).toHaveCount(2);
   await expect(B.locator('#arena-lines .arrow-hit .arrow-icon')).toHaveText('💥');
   await expect(B.locator('#arena-lines .arrow-blocked .arrow-icon')).toHaveText('🛡️');
@@ -26,7 +26,7 @@ test('@smoke 내 결과 한 줄: 맞은 사람·맞힌 사람·막은 사람·�
 
   // 아웃되어 다음 라운드에 참가하지 않으면 내 결과는 보이지 않는다
   await game.next(A, players);
-  await game.charge(A, [A, C, D], players); // 정비기술센터·품질사업부가 '파'를 쓸 기를 모은다
+  await game.charge(A, [A, C, D], players); // 번개·해솔가 '파'를 쓸 기를 모은다
   await game.round(A, [[A, '아'], [C, '파', D], [D, '파', C]], players);
   await expect(B.locator('#my-result')).toBeHidden();
   await expect(C.locator('#my-result-main')).toHaveText('⚡ 서로 상쇄돼 무사해요!');
@@ -39,13 +39,13 @@ test("내 결과: '에'를 '순'으로 피하면 공격한 쪽은 '피했어요'
   await game.start(players);
   await game.charge(A, players, players, 2);
   await game.round(A, [[A, '에', B], [B, '순'], [C, '아']], players);
-  await expect(A.locator('#my-result-main')).toHaveText("💨 내 '에'를 압연사업부님이 피했어요");
+  await expect(A.locator('#my-result-main')).toHaveText("💨 내 '에'를 노을님이 피했어요");
   await expect(B.locator('#my-result-main')).toHaveText('💨 공격을 피해 살아남았어요!');
-  await expect(B.locator('#my-result-details')).toContainText("선강사업부님의 '에'를 피했어요");
+  await expect(B.locator('#my-result-details')).toContainText("강철님의 '에'를 피했어요");
   await expect(C.locator('#my-result-main')).toHaveText('😌 아무도 나를 노리지 않았어요');
   for (const p of players) {
-    await expect(p.locator(`#arena-cards [data-player="${A.pid}"] .reveal-target`)).toHaveText('→ 압연');
-    await expect(p.locator(`#arena-cards [data-player="${B.pid}"] .impact-from`)).toHaveText('← 선강의 에');
+    await expect(p.locator(`#arena-cards [data-player="${A.pid}"] .reveal-target`)).toHaveText('→ 노을');
+    await expect(p.locator(`#arena-cards [data-player="${B.pid}"] .impact-from`)).toHaveText('← 강철의 에');
     await expect(p.locator('#arena-lines .arrow-dodged .arrow-icon')).toHaveText('💨');
   }
 });

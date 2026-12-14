@@ -63,33 +63,28 @@ test.describe("PRD v0.8 '막' 연속 2번까지", () => {
   test("막 버튼에 본인 연속 사용 횟수(N/2), 2/2면 비활성, 다른 기술을 쓰면 0/2", async ({ game }) => {
     const { code, host: A, players } = await game.lobby(2);
     const [, B] = players;
-    // 관전자: A의 사업부를 고른 사람은 A의 횟수를, B의 사업부를 고른 사람은 B의 횟수만 본다
+    // v3: 관전자는 사업부가 없어 누구의 횟수도 보지 않는다
     const WA = await game.player('관전A');
-    await WA.watch(code, A.nickname);
-    const WB = await game.player('관전B');
-    await WB.watch(code, B.nickname);
+    await WA.watch(code);
     await game.start(players);
     const block = (p) => p.locator('.skill-btn[data-skill="막"]');
     await expect(block(A).locator('.skill-streak')).toHaveText('연속 사용 0/2');
-    await expect(WA.locator('#team-block')).toContainText('막기 연속 사용 0/2');
     for (const n of [1, 2]) {
       await game.round(A, [[A, '막'], [B, '아']], players);
       await game.next(A, players);
       await expect(block(A).locator('.skill-streak')).toHaveText(n === 2 ? '⏸️ 연속 사용 2/2' : `연속 사용 ${n}/2`);
       await expect(block(B).locator('.skill-streak')).toHaveText('연속 사용 0/2'); // 남의 횟수는 안 보임
-      await expect(WA.locator('#team-block')).toContainText(`막기 연속 사용 ${n}/2`);
-      await expect(WB.locator('#team-block')).toContainText('막기 연속 사용 0/2');
     }
-    await expect(WA.locator('#team-block')).toHaveText('🛡️ 선강사업부 막기 연속 사용 2/2 ⏸️');
+    await expect(WA.locator('#team-block')).toBeHidden();
     // 기 부족 잠금(점선)과 연속 사용 잠금(실선·빗금)은 모양이 다르다
     await expect(block(A)).toHaveClass(/is-resting/);
     await expect(block(A)).not.toHaveClass(/is-lacking/);
     await expect(A.locator('.skill-btn[data-skill="에"]')).toHaveClass(/is-lacking/);
     expect(await block(A).evaluate((b) => getComputedStyle(b).borderStyle)).toBe('solid');
     expect(await A.locator('.skill-btn[data-skill="에"]').evaluate((b) => getComputedStyle(b).borderStyle)).toBe('dashed');
-    await expect(WA.locator('#watch-notice')).toHaveText('👀 관전 중 채팅을 하며 사업부를 응원해 주세요.');
+    await expect(WA.locator('#watch-notice')).toHaveText('👀 관전 중 채팅을 하며 응원해 주세요.');
     for (const p of players) await expect(p.locator('#team-block')).toBeHidden();
-    expect(JSON.stringify(await WB.evaluate(() => state.room))).not.toContain(`"playerId":"${A.pid}","streak"`);
+    expect(JSON.stringify(await WA.evaluate(() => state.room))).not.toContain('"streak"');
     await expect(block(A)).toBeDisabled();
     expect((await A.emitAck('round:submit', { round: await A.evaluate(() => state.room.round), skill: '막' })).ok).toBe(false);
     // B가 받은 상태에는 A의 연속 횟수가 없다
@@ -138,7 +133,7 @@ test.describe('F-15 공정성: 공개 전 선택 비공개', () => {
     await B.choose('순');
 
     // 상태 메시지에 실리는 ID는 공개 ID뿐이고, 브라우저의 비밀 값과 다르다.
-    const bId = await C.evaluate((name) => state.room.players.find((p) => p.nickname === name).id, '압연사업부');
+    const bId = await C.evaluate((name) => state.room.players.find((p) => p.nickname === name).id, '노을');
     expect(bId).toBe(B.pid);
     const bSecret = await B.evaluate(() => state.playerId);
     expect(bId).not.toBe(bSecret);
@@ -190,8 +185,8 @@ test.describe('F-16 ~ F-17 결과 확인과 강제 진행', () => {
     await A.click('#btn-force');
     const dialog = A.locator('#force-dialog');
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText('압연사업부');
-    await expect(dialog).toContainText('정비기술센터');
+    await expect(dialog).toContainText('노을');
+    await expect(dialog).toContainText('번개');
     await expect(A.locator('#force-cancel')).toBeFocused();
     await A.click('#force-cancel');
     await expect(dialog).toBeHidden();
@@ -215,8 +210,8 @@ test.describe('F-06 재접속', () => {
     await B.reload();
     await B.waitScreen('screen-round');
     expect(await B.ki()).toBe(2);
-    await expect(B.locator('#choice-summary')).toContainText('선택 완료: 💥 파 → 선강사업부');
-    await expect(B.locator('#status-list .is-me')).toContainText('압연');
+    await expect(B.locator('#choice-summary')).toContainText('선택 완료: 💥 파 → 강철');
+    await expect(B.locator('#status-list .is-me')).toContainText('노을');
     await expect(B.locator('#status-list .is-me img')).toHaveAttribute('src', '/avatars/char-02.svg');
     await expect(A.locator('#status-list')).toContainText('✔ 선택 완료');
   });

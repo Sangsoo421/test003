@@ -28,18 +28,18 @@ test.describe('진행만 하는 호스트', () => {
     await expect(host.locator('#lobby-count')).toHaveText('참가자 0명 / 최대 8명');
 
     // 다른 사람에게는 진행만 하기가 보이지 않고, 억지로 보내도 거부된다.
-    const A = await game.player('선강사업부');
+    const A = await game.player('강철');
     await A.goto(`${game.base}/room/${code}`);
     await A.waitScreen('screen-join');
     await expect(A.locator('#host-only-option')).toBeHidden();
-    const rejected = await A.emitAck('room:join', { code, division: '선강사업부', avatarId: null, role: 'host' });
+    const rejected = await A.emitAck('room:join', { code, division: '강철', avatarId: null, role: 'host' });
     expect(rejected.ok).toBe(false);
-    const rejectedOld = await A.emitAck('room:join', { code, division: '선강사업부', avatarId: null, hostOnly: true });
+    const rejectedOld = await A.emitAck('room:join', { code, division: '강철', avatarId: null, hostOnly: true });
     expect(rejectedOld.ok).toBe(false);
-    await A.joinForm('선강사업부', 0);
+    await A.joinForm('강철', 0);
     await expect(host.locator('#btn-start')).toBeDisabled(); // 참가자 1명
-    const B = await game.player('압연사업부');
-    await B.join(code, '압연사업부', 1);
+    const B = await game.player('노을');
+    await B.join(code, '노을', 1);
     await expect(host.locator('#lobby-count')).toHaveText('참가자 2명 / 최대 8명');
     await expect(host.locator('#btn-start')).toBeEnabled();
 
@@ -65,7 +65,7 @@ test.describe('진행만 하는 호스트', () => {
     const r = await host.evaluate(() => state.room.lastResult);
     expect(r.actions.map((a) => a.playerId)).not.toContain(host.pid);
     await game.next(host, everyone, 'screen-end');
-    await expect(host.locator('#end-winner')).toContainText('선강사업부 승리!');
+    await expect(host.locator('#end-winner')).toContainText('강철 승리!');
     await expect(host.locator('#ranking-list li')).toHaveCount(2);
     await expect(host.locator('#btn-new-game')).toBeEnabled();
   });

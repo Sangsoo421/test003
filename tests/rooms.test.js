@@ -24,32 +24,33 @@ test('사업부 목록: 8개, 서버와 화면(app.js)이 같음', () => {
   assert.deepEqual(pairs.map((x) => x[1]), ['선강', '압연', '정비', '품질', '인천', '포항', '노무', '직속']);
 });
 
-test('참가자: 이름은 고른 사업부, 사업부마다 한 명, 목록에 없는 사업부·빈 값은 거부', () => {
+test('v3 참가자: 사업부 없이 고른 캐릭터 이름이 내 이름, 같은 캐릭터·없는 캐릭터는 거부', () => {
   const room = rooms.createRoom('div-secret-1');
-  const a = rooms.joinRoom(room, { secret: 's-a', division: D[0], avatarId: avatar(0) });
-  assert.equal(a.player.nickname, '선강사업부');
-  assert.equal(a.player.division, '선강사업부');
+  const a = rooms.joinRoom(room, { secret: 's-a', avatarId: avatar(0) });
+  assert.equal(a.player.nickname, '강철');
+  assert.equal(a.player.division, null);
   assert.equal(a.player.playing, true);
   assert.equal(a.player.spectator, false);
-  assert.match(rooms.joinRoom(room, { secret: 's-b', division: D[0], avatarId: avatar(1) }).error, /이미 다른 참가자가 고른 사업부/);
-  for (const bad of ['', '영업부', '<b>선강사업부</b>', 42, null, undefined, { name: D[0] }, '__proto__']) {
-    assert.match(rooms.joinRoom(room, { secret: 's-x', division: bad, avatarId: avatar(2) }).error, /사업부를 골라/, String(bad));
+  // 사업부를 보내도 무시하고 캐릭터 이름을 쓴다
+  const b = rooms.joinRoom(room, { secret: 's-b', division: D[0], avatarId: avatar(1) });
+  assert.equal(b.player.nickname, '노을');
+  assert.equal(b.player.division, null);
+  assert.match(rooms.joinRoom(room, { secret: 's-c', avatarId: avatar(0) }).error, /다른 참가자가 먼저 고른 캐릭터/);
+  for (const bad of ['', 'char-99', '<b>char-01</b>', 42, null, undefined, { id: 'char-01' }, '__proto__', 'constructor']) {
+    assert.match(rooms.joinRoom(room, { secret: 's-x', avatarId: bad }).error, /캐릭터를 골라/, String(bad));
   }
-  // 앞뒤 공백·NFD는 정리해서 받는다
-  const b = rooms.joinRoom(room, { secret: 's-c', division: ` ${D[1].normalize('NFD')} `, avatarId: avatar(3) });
-  assert.equal(b.player.nickname, '압연사업부');
-  assert.deepEqual(rooms.takenDivisions(room), ['선강사업부', '압연사업부']);
-  assert.match(rooms.joinRoom(room, { secret: 's-d', division: D[2], avatarId: avatar(4), role: 'king' }).error, /입장 방법/);
+  assert.match(rooms.joinRoom(room, { secret: 's-d', avatarId: avatar(4), role: 'king' }).error, /입장 방법/);
 });
 
-test('8개 사업부가 모두 참가하면 가득 참, 관전은 계속 가능', () => {
+test('8명이 참가하면 가득 참, 관전은 계속 가능', () => {
   const room = rooms.createRoom('div-secret-2');
-  D.forEach((d, i) => assert.ok(rooms.joinRoom(room, { secret: `p-${i}`, division: d, avatarId: avatar(i) }).player));
+  for (let i = 0; i < 8; i++) assert.ok(rooms.joinRoom(room, { secret: `p-${i}`, avatarId: avatar(i) }).player);
   assert.ok(rooms.isFull(room));
-  assert.ok(rooms.joinRoom(room, { secret: 'w-1', division: D[0], role: 'spectator' }).player);
+  assert.match(rooms.joinRoom(room, { secret: 'p-9', avatarId: avatar(9) }).error, /가득/);
+  assert.ok(rooms.joinRoom(room, { secret: 'w-1', role: 'spectator' }).player);
 });
 
-test('관전자: 같은 사업부도 여럿, 이름은 "○○ 관전N", 인원·호스트에 세지 않음, 최대 50명', () => {
+test('관전자: 이름은 "관전N", 인원·호스트에 세지 않음', () => {
   const room = rooms.createRoom('div-secret-3');
   // 진행자는 사업부를 고르지 않아도 된다 (보내도 무시)
   const host = rooms.joinRoom(room, { secret: 'h', role: 'host' }).player;
@@ -58,15 +59,15 @@ test('관전자: 같은 사업부도 여럿, 이름은 "○○ 관전N", 인원�
   assert.equal(host.division, null);
   assert.equal(host.playing, false);
   assert.equal(host.spectator, false);
-  rooms.joinRoom(room, { secret: 'p1', division: D[0], avatarId: avatar(0) });
-  rooms.joinRoom(room, { secret: 'p2', division: D[1], avatarId: avatar(1) });
-  const w1 = rooms.joinRoom(room, { secret: 'w1', division: D[0], role: 'spectator' }).player;
-  const w2 = rooms.joinRoom(room, { secret: 'w2', division: D[0], role: 'spectator' }).player;
-  const w3 = rooms.joinRoom(room, { secret: 'w3', division: D[7], role: 'spectator' }).player;
-  assert.deepEqual([w1.nickname, w2.nickname, w3.nickname], ['선강사업부 관전1', '선강사업부 관전2', '본부직속(실) 관전1']);
+  rooms.joinRoom(room, { secret: 'p1', avatarId: avatar(0) });
+  rooms.joinRoom(room, { secret: 'p2', avatarId: avatar(1) });
+  const w1 = rooms.joinRoom(room, { secret: 'w1', role: 'spectator' }).player;
+  const w2 = rooms.joinRoom(room, { secret: 'w2', role: 'spectator' }).player;
+  const w3 = rooms.joinRoom(room, { secret: 'w3', role: 'spectator' }).player;
+  assert.deepEqual([w1.nickname, w2.nickname, w3.nickname], ['관전1', '관전2', '관전3']);
   assert.equal(w1.avatarId, null);
+  assert.equal(w2.division, null);
   assert.equal(rooms.playingPlayers(room).length, 2);
-  assert.deepEqual(rooms.takenDivisions(room), ['선강사업부', '압연사업부']); // 관전자·방장 사업부는 막지 않음
   // 관전자는 게임에 참가하지 않고, 호스트를 넘겨받지 않는다
   assert.ok(game.startGame(room).ok);
   assert.equal(w1.inGame, false);
@@ -83,12 +84,12 @@ test('관전자: 같은 사업부도 여럿, 이름은 "○○ 관전N", 인원�
 test('관전자 50명이 차면 더 받지 않음 (참가자·방장과 별도)', () => {
   const room = rooms.createRoom('div-secret-4');
   for (let i = 0; i < rooms.MAX_SPECTATORS; i++) {
-    assert.ok(rooms.joinRoom(room, { secret: `w-${i}`, division: D[i % 8], role: 'spectator' }).player, `관전 ${i + 1}`);
+    assert.ok(rooms.joinRoom(room, { secret: `w-${i}`, role: 'spectator' }).player, `관전 ${i + 1}`);
   }
   assert.equal(rooms.MAX_SPECTATORS, 50);
   assert.ok(rooms.spectatorsFull(room));
-  assert.match(rooms.joinRoom(room, { secret: 'w-x', division: D[0], role: 'spectator' }).error, /관전석이 가득/);
-  assert.ok(rooms.joinRoom(room, { secret: 'p-1', division: D[0], avatarId: avatar(0) }).player);
+  assert.match(rooms.joinRoom(room, { secret: 'w-x', role: 'spectator' }).error, /관전석이 가득/);
+  assert.ok(rooms.joinRoom(room, { secret: 'p-1', avatarId: avatar(0) }).player);
   assert.ok(rooms.joinRoom(room, { secret: 'h-1', division: D[1], role: 'host' }).player); // 사업부를 보내도 됨
   assert.equal(room.players.length, 52);
 });
@@ -104,9 +105,9 @@ function playUntilOut(room, a, b) {
 
 test('관전석 채팅: 한 사람 3초 2개에 더해 관전자 전체가 3초에 6개, 방 전체가 3초에 8개까지', () => {
   const room = rooms.createRoom('div-secret-5');
-  const a = rooms.joinRoom(room, { secret: 'a', division: D[0], avatarId: avatar(0) }).player;
-  const b = rooms.joinRoom(room, { secret: 'b', division: D[1], avatarId: avatar(1) }).player;
-  const c = rooms.joinRoom(room, { secret: 'c', division: D[2], avatarId: avatar(2) }).player;
+  const a = rooms.joinRoom(room, { secret: 'a', avatarId: avatar(0) }).player;
+  const b = rooms.joinRoom(room, { secret: 'b', avatarId: avatar(1) }).player;
+  const c = rooms.joinRoom(room, { secret: 'c', avatarId: avatar(2) }).player;
   const ws = Array.from({ length: 8 }, (_, i) => rooms.joinRoom(room, { secret: `w-${i}`, division: D[i], role: 'spectator' }).player);
   playUntilOut(room, a, b);
   const t0 = 100000;
@@ -125,7 +126,7 @@ test('관전석 채팅: 한 사람 3초 2개에 더해 관전자 전체가 3초�
 test('방 전체 채팅 제한: 3초에 8개를 넘으면 누구든 잠시 막힘', () => {
   const room = rooms.createRoom('div-secret-6');
   const t0 = 100000;
-  const ws = Array.from({ length: 12 }, (_, i) => rooms.joinRoom(room, { secret: `w-${i}`, division: D[i % 8], role: 'spectator' }).player);
+  const ws = Array.from({ length: 12 }, (_, i) => rooms.joinRoom(room, { secret: `w-${i}`, role: 'spectator' }).player);
   // 관전석 제한(6)을 피해 시간을 나눠 보내도 방 전체 8개에서 막힌다
   room.spectatorChatTimes = [];
   for (let i = 0; i < chat.ROOM_MAX; i++) {
@@ -141,10 +142,10 @@ test('채팅 권한: 관전자·아웃된 참가자만. 살아 있는 참가자�
   const room = rooms.createRoom('div-secret-7');
   const host = rooms.joinRoom(room, { secret: 'h', role: 'host' }).player;
   room.hostId = host.id;
-  const a = rooms.joinRoom(room, { secret: 'a', division: D[0], avatarId: avatar(0) }).player;
-  const b = rooms.joinRoom(room, { secret: 'b', division: D[1], avatarId: avatar(1) }).player;
-  const c = rooms.joinRoom(room, { secret: 'c', division: D[2], avatarId: avatar(2) }).player;
-  const w = rooms.joinRoom(room, { secret: 'w', division: D[0], role: 'spectator' }).player;
+  const a = rooms.joinRoom(room, { secret: 'a', avatarId: avatar(0) }).player;
+  const b = rooms.joinRoom(room, { secret: 'b', avatarId: avatar(1) }).player;
+  const c = rooms.joinRoom(room, { secret: 'c', avatarId: avatar(2) }).player;
+  const w = rooms.joinRoom(room, { secret: 'w', role: 'spectator' }).player;
   const text = chat.SPECTATOR_CHATS[1];
   // 대기실: 관전자만
   assert.ok(chat.addMessage(room, w, text, 1000).message);
@@ -164,53 +165,40 @@ test('채팅 권한: 관전자·아웃된 참가자만. 살아 있는 참가자�
   assert.match(chat.addMessage(room, w, text, 40000).error, /참가해 있지/);
 });
 
-test('말풍선 위치: 아웃된 사람은 자기 캐릭터, 관전자는 같은 사업부 대표 캐릭터, 없으면 null', () => {
+test('v3 말풍선 위치: 아웃된 사람은 자기 캐릭터, 관전자는 사업부가 없어 위에 띄움(null)', () => {
   const room = rooms.createRoom('div-secret-8');
-  const a = rooms.joinRoom(room, { secret: 'a', division: D[0], avatarId: avatar(0) }).player;
-  const b = rooms.joinRoom(room, { secret: 'b', division: D[1], avatarId: avatar(1) }).player;
-  rooms.joinRoom(room, { secret: 'c', division: D[2], avatarId: avatar(2) });
-  const w0 = rooms.joinRoom(room, { secret: 'w0', division: D[0], role: 'spectator' }).player;
-  const w1 = rooms.joinRoom(room, { secret: 'w1', division: D[1], role: 'spectator' }).player;
-  const w7 = rooms.joinRoom(room, { secret: 'w7', division: D[7], role: 'spectator' }).player;
+  const a = rooms.joinRoom(room, { secret: 'a', avatarId: avatar(0) }).player;
+  const b = rooms.joinRoom(room, { secret: 'b', avatarId: avatar(1) }).player;
+  rooms.joinRoom(room, { secret: 'c', avatarId: avatar(2) });
+  const w0 = rooms.joinRoom(room, { secret: 'w0', role: 'spectator' }).player;
   playUntilOut(room, a, b);
   const send = (p, now) => chat.addMessage(room, p, '👏', now).message;
-  assert.equal(send(w0, 100000).anchorId, a.id);
-  assert.equal(send(w1, 100001).anchorId, b.id); // 대표가 아웃돼도 그 캐릭터에 뜬다
-  assert.equal(send(w7, 100002).anchorId, null); // 본부직속(실) 참가자가 없음
+  assert.equal(send(w0, 100000).anchorId, null);
   const mine = send(b, 100003);
   assert.equal(mine.anchorId, b.id);
   assert.equal(mine.playerId, b.id);
-  assert.equal(mine.nickname, '압연사업부');
-  assert.equal(send(w0, 200000).nickname, '선강사업부 관전1');
+  assert.equal(mine.nickname, '노을');
+  assert.equal(send(w0, 200000).nickname, '관전1');
 });
 
-test('내 사업부 화이팅: 관전자·아웃된 사람은 자기 사업부만 응원할 수 있음', () => {
+test('v3 응원: 사업부가 없으니 "○○ 화이팅"은 누구도 못 보냄, 빠른 말은 그대로', () => {
   const room = rooms.createRoom('div-secret-9');
-  const w = rooms.joinRoom(room, { secret: 'w', division: D[4], role: 'spectator' }).player;
-  assert.equal(chat.cheerText(D[4]), '📣 인천공장 화이팅!');
-  assert.ok(chat.addMessage(room, w, '📣 인천공장 화이팅!', 1000).message);
-  assert.match(chat.addMessage(room, w, '📣 포항공장 화이팅!', 1001).error, /내 사업부만/);
-  assert.match(chat.addMessage(room, w, '📣 없는부서 화이팅!', 5000).error, /빠른 말만/);
-  for (const gone of ['👀 구경할게요', '📣 힘내세요!', '🍿 꿀잼이에요', '😭 다음 판엔 꼭!']) {
-    assert.match(chat.addMessage(room, w, gone, 9000).error, /빠른 말만/, gone);
-  }
+  const w = rooms.joinRoom(room, { secret: 'w', role: 'spectator' }).player;
+  assert.match(chat.addMessage(room, w, '📣 인천공장 화이팅!', 1000).error, /내 사업부만/);
+  assert.ok(chat.addMessage(room, w, '⏰ 빨리빨리!', 1001).message);
   assert.deepEqual([...chat.SPECTATOR_CHATS], ['🙅 쏘지 마세요!', '⏰ 빨리빨리!', '🎯 나이스 샷!', '😂 ㅋㅋㅋㅋ', '😱 헉!', '🤝 굿 게임!']);
 });
 
-test("v0.8: 관전자는 고른 사업부 대표의 '막' 연속 횟수만 받는다", () => {
+test("v3: 관전자는 사업부가 없어 '막' 연속 횟수를 받지 않고, 참가자는 본인 것만", () => {
   const room = rooms.createRoom('team-block-1');
-  const p1 = rooms.joinRoom(room, { secret: 'p1', division: D[0], avatarId: avatar(0) }).player;
-  const p2 = rooms.joinRoom(room, { secret: 'p2', division: D[1], avatarId: avatar(1) }).player;
-  const w1 = rooms.joinRoom(room, { secret: 'w1', division: D[0], role: 'spectator' }).player;
-  const w7 = rooms.joinRoom(room, { secret: 'w7', division: D[7], role: 'spectator' }).player;
-  assert.equal(rooms.publicState(room, w1.id).teamBlock, null); // 게임 전
+  const p1 = rooms.joinRoom(room, { secret: 'p1', avatarId: avatar(0) }).player;
+  const p2 = rooms.joinRoom(room, { secret: 'p2', avatarId: avatar(1) }).player;
+  const w1 = rooms.joinRoom(room, { secret: 'w1', role: 'spectator' }).player;
   assert.ok(game.startGame(room).ok);
   assert.ok(game.submitAction(room, p1.id, { skill: '막' }, room.round).ok);
   assert.ok(game.submitAction(room, p2.id, { skill: '막' }, room.round).ok);
   assert.ok(game.reveal(room).ok);
-  assert.deepEqual(rooms.publicState(room, w1.id).teamBlock, { playerId: p1.id, streak: 1 });
-  assert.equal(rooms.publicState(room, w7.id).teamBlock, null); // 그 사업부엔 참가자가 없음
-  assert.equal(rooms.publicState(room, p1.id).teamBlock, null); // 참가자는 본인 것만 (myBlockStreak)
-  assert.equal(rooms.publicState(room, p2.id).myBlockStreak, 1);
-  assert.ok(!JSON.stringify(rooms.publicState(room, w1.id)).includes(`"playerId":"${p2.id}","streak"`));
+  assert.equal(rooms.publicState(room, w1.id).teamBlock, null);
+  assert.equal(rooms.publicState(room, p1.id).myBlockStreak, 1);
+  assert.ok(!JSON.stringify(rooms.publicState(room, w1.id)).includes('"streak"'));
 });

@@ -89,9 +89,9 @@ test('@smoke 빠른 말: 관전자가 누르면 바로 말풍선으로 보내지
   await expect(W.locator('#chat-bar')).toBeVisible(); // 처음부터 떠 있다
   await expect(A.locator('#chat-bar')).toBeHidden(); // 참가자는 채팅 없음
   const quick = W.locator('.chat-quick-btn');
-  expect(await quick.count()).toBe(7); // 빠른 말 6개 + 내 사업부 화이팅
-  await W.locator('.chat-quick-btn', { hasText: '화이팅' }).click();
-  await expect(players[1].locator(`.chat-bubble[data-player="${W.pid}"] .chat-bubble-text`)).toHaveText('📣 선강사업부 화이팅!');
+  expect(await quick.count()).toBe(6); // 빠른 말 6개 (v3: 사업부 화이팅 없음)
+  await W.locator('.chat-quick-btn', { hasText: '빨리빨리' }).click();
+  await expect(players[1].locator(`.chat-bubble[data-player="${W.pid}"] .chat-bubble-text`)).toHaveText('⏰ 빨리빨리!');
   await expect(W.locator('#input-chat')).toHaveCount(0); // 직접 입력은 없다
   await expect(W.locator('.chat-quick-btn', { hasText: '나이스 샷' })).toHaveCount(1);
   await expect(W.locator('.chat-quick-btn', { hasText: '굿 게임' })).toHaveCount(1);
@@ -124,9 +124,9 @@ test('@smoke 이모지 반응은 크게 뜨고, 아웃되면 그때부터 채팅
   await expect(bubble).toHaveClass(/is-emoji/);
   await expect(bubble.locator('.chat-bubble-text')).toHaveText('👏');
   await game.next(A, everyone);
-  await expect(B.locator('.chat-quick-btn', { hasText: '화이팅' })).toHaveText('📣 압연사업부 화이팅!');
-  await B.locator('.chat-quick-btn', { hasText: '화이팅' }).click();
-  await expect(A.locator(`.chat-bubble[data-player="${B.pid}"] .chat-bubble-text`)).toHaveText('📣 압연사업부 화이팅!');
+  await expect(B.locator('.chat-quick-btn', { hasText: '화이팅' })).toHaveCount(0);
+  await B.locator('.chat-quick-btn', { hasText: '굿 게임' }).click();
+  await expect(A.locator(`.chat-bubble[data-player="${B.pid}"] .chat-bubble-text`)).toHaveText('🤝 굿 게임!');
 });
 
 test('@smoke 라운드 제한 시간은 생존자 수로: 5명 60초 → 4명 40초 → 3명 30초 → 2명 20초', async ({ game }) => {

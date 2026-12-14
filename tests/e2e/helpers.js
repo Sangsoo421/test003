@@ -10,8 +10,8 @@ const FAST_TIMING = { revealMs: 1200, graceMs: 2500, ttlMs: 3000 };
 
 const DEVICE_KEYS = ['viewport', 'userAgent', 'deviceScaleFactor', 'isMobile', 'hasTouch'];
 
-// 참가자 이름 = 고른 사업부 (server/rooms.js DIVISIONS와 같은 순서)
-const NAMES = ['선강사업부', '압연사업부', '정비기술센터', '품질사업부', '인천공장', '포항공장', '노무지원총괄', '본부직속(실)'];
+// v3(연습 게임): 참가자 이름 = 고른 캐릭터 이름. game.lobby()는 i번째 사람이 i번째 캐릭터를 고른다.
+const NAMES = ['강철', '노을', '번개', '해솔', '다온', '바위', '하늬', '청풍'];
 
 /**
  * 플레이어 한 명 = 브라우저 컨텍스트 하나 (localStorage, 플레이어 ID가 따로).
@@ -138,24 +138,19 @@ function decorate(page, { name, context, base: baseUrl }) {
       await page.joinForm(nickname, avatarIndex, options);
     },
 
-    // 순수 관전자로 입장 (사업부만 고른다)
-    async watch(code, division = NAMES[0]) {
+    // 순수 관전자로 입장 (v3: 사업부가 없어 고를 것이 없다. 두 번째 인자는 예전 호출과 맞추려고 남겨 둠)
+    async watch(code, _unused) {
       await page.goto(`${baseUrl}/room/${code}`);
-      await page.joinForm(division, null, { role: 'spectator' });
+      await page.joinForm(null, null, { role: 'spectator' });
     },
 
-    /** 입장 화면에서 입장 방법·사업부·캐릭터를 고르고 입장한다.
-     *  name이 사업부 이름이 아니면 아직 비어 있는 첫 사업부를 고른다. role: 'player' | 'spectator' | 'host' */
-    async pickJoin(name, avatarIndex, { role = 'player' } = {}) {
+    /** 입장 화면에서 입장 방법·캐릭터를 고르고 입장한다. role: 'player' | 'spectator' | 'host'
+     *  v3: 사업부 선택이 없다. 이름은 고른 캐릭터 이름이 된다 (name 인자는 쓰지 않음). */
+    async pickJoin(_name, avatarIndex, { role = 'player' } = {}) {
       await page.waitScreen('screen-join');
       if (role === 'spectator') await page.check('#role-spectator');
       if (role === 'host') await page.check('#input-host-only');
       if (role === 'player') await page.check('#role-player');
-      if (role === 'host') return; // 진행자는 사업부를 고르지 않는다
-      const division = NAMES.includes(name)
-        ? page.locator(`#division-grid [data-division="${name}"]`)
-        : page.locator('#division-grid .division-option:not([disabled])').first();
-      await division.click();
       if (role === 'player') await page.click(`#avatar-grid .avatar-option >> nth=${avatarIndex}`);
     },
 
