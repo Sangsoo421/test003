@@ -1,6 +1,6 @@
 // @ts-check
 // 호스트가 게임에 참가하지 않고 진행만 하기
-const { test, expect } = require('./helpers');
+const { test, expect, NAMES } = require('./helpers');
 
 test.describe('진행만 하는 호스트', () => {
   test('@smoke 방을 만든 사람은 캐릭터 없이 진행만 하고, 참가자 2명으로 게임이 끝까지 진행됨', async ({ game }) => {
@@ -70,3 +70,45 @@ test.describe('진행만 하는 호스트', () => {
     await expect(host.locator('#btn-new-game')).toBeEnabled();
   });
 });
+
+// 진행자가 노트북을 빔 프로젝터로 띄워 모두에게 보여 줄 때: 라운드·결과 화면이 스크롤 없이 한 화면에 들어와야 한다.
+for (const viewport of [{ width: 1366, height: 768 }, { width: 1024, height: 768 }, { width: 1920, height: 1080 }]) {
+  test(`넓은 화면(${viewport.width}×${viewport.height}) 진행 화면: 8명 상태 칸과 대결창·결과 문구·다음 라운드가 스크롤 없이 보임`, async ({ game }) => {
+    test.setTimeout(120_000);
+    const H = await game.player('진행자', { context: { viewport, isMobile: false, hasTouch: false, deviceScaleFactor: 1 } });
+    const code = await H.createRoom(null, 0, { role: 'host' });
+    const players = [];
+    for (let i = 0; i < 8; i++) {
+      const p = await game.player(NAMES[i]);
+      await p.join(code, NAMES[i], i);
+      players.push(p);
+    }
+    await H.click('#btn-start');
+    await H.waitScreen('screen-round');
+    const fitsStatus = () => H.evaluate(() => {
+      const list = document.getElementById('status-list');
+      return { overflow: list.scrollWidth - list.clientWidth, count: list.querySelectorAll('.status-item').length };
+    });
+    expect(await fitsStatus()).toEqual({ overflow: 0, count: 8 });
+    await game.round(H, players.map((p, i) => [p, i % 2 ? '아' : '막']), players);
+    await H.waitForFunction(() => state.reveal.phase === 'done', null, { polling: 50 });
+    const m = await H.evaluate(() => {
+      const rect = (id) => document.getElementById(id).getBoundingClientRect();
+      return {
+        scrollY,
+        arenaBottom: rect('arena').bottom,
+        captionBottom: rect('reveal-caption').bottom,
+        nextTop: rect('btn-next').top,
+        nextBottom: rect('btn-next').bottom,
+        vh: innerHeight,
+        sideScroll: document.documentElement.scrollWidth - innerWidth,
+      };
+    });
+    expect(m.scrollY).toBe(0);
+    expect(m.sideScroll).toBeLessThanOrEqual(0);
+    expect(m.arenaBottom, '대결창이 다음 라운드 버튼에 가리지 않음').toBeLessThanOrEqual(m.nextTop);
+    expect(m.captionBottom, '결과 문구가 버튼 위에 보임').toBeLessThanOrEqual(m.nextTop);
+    expect(m.nextBottom).toBeLessThanOrEqual(m.vh);
+    expect(await fitsStatus()).toEqual({ overflow: 0, count: 8 });
+  });
+}
