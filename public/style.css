@@ -2234,6 +2234,20 @@ body.chat-open .sticky-actions {
   }
 }
 
+/* ---------- 넓은 가로 화면 (노트북·빔 프로젝터) ----------
+   라운드·결과 화면은 넓게 써서 상태 칸 8명이 한 줄에 보이고, 대결창이 옆으로 펼쳐져 스크롤 없이 한 화면에 들어온다.
+   높이 맞춤은 app.js의 WIDE_STAGE(같은 조건)가 한다. 휴대폰 화면은 그대로다. */
+@media (min-width: 1024px) and (min-aspect-ratio: 5/4) {
+  body[data-screen="screen-round"],
+  body[data-screen="screen-reveal"] {
+    --content: 1100px;
+  }
+
+  body[data-screen="screen-reveal"] .arena-cards {
+    max-width: none;
+  }
+}
+
 /* ---------- 움직임 줄이기: 연출은 끄되 정보는 그대로 ---------- */
 @media (prefers-reduced-motion: reduce) {
   *,
