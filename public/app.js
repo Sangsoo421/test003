@@ -172,6 +172,8 @@ const socket = io({ auth: { playerId: state.playerId } });
 
 // ---------- 공통 ----------
 function showScreen(id) {
+  // 넓은 가로 화면에서 라운드·결과 화면을 넓게 쓰는 CSS가 지금 화면을 알 수 있게 한다.
+  document.body.dataset.screen = id;
   document.querySelectorAll('.screen').forEach((node) => {
     node.hidden = node.id !== id;
   });
@@ -1262,13 +1264,19 @@ function minRadiusY(points, rx, w, h) {
   return ry;
 }
 
-function arenaLayout(n, width, viewerSeat, size) {
+// 넓은 가로 화면(노트북·빔 프로젝터로 띄운 진행 화면 등): 대결창을 옆으로 넓게 펼치고,
+// 아래 결과 문구·다음 라운드 버튼까지 스크롤 없이 한 화면에 들어오게 높이를 줄인다. style.css의 같은 조건과 맞춘다.
+const WIDE_STAGE = window.matchMedia('(min-width: 1024px) and (min-aspect-ratio: 5/4)');
+const WIDE_STAGE_BOTTOM = 150; // 대결창 아래: 결과 문구 + 다음 라운드 버튼
+
+function arenaLayout(n, width, viewerSeat, size, maxRy = Infinity) {
   const rx = Math.max(0, (width - size.w) / 2);
   const base = viewerSeat ? 0 : Math.PI; // 0: 맨 아래부터, π: 맨 위부터
   // 꼭짓점이 바로 아래(위)에 오는 배치와 반 칸 돌린 배치 중, 너무 길어지지 않는 쪽
   const options = [0, 0.5].map((offset) => {
     const points = polygonPoints(n, offset, base);
-    const ry = Math.max(minRadiusY(points, rx, size.w, size.h), Math.min(rx * 0.85, 200), n === 2 ? size.h : 0);
+    // 겹치지 않는 최소 높이는 언제나 지킨다. 넓은 화면에서는 보기 좋은 높이(최대 200)를 화면 높이에 맞춰 줄인다.
+    const ry = Math.max(minRadiusY(points, rx, size.w, size.h), Math.min(rx * 0.85, 200, maxRy), n === 2 ? size.h : 0);
     return { points, ry };
   });
   const pick = options[0].ry > options[1].ry * 1.2 ? options[1] : options[0];
@@ -1286,7 +1294,12 @@ function layoutArena(cards, players, viewerId) {
   const w = compact ? ARENA_CARD_W.compact : ARENA_CARD_W.normal;
   for (const card of list) card.style.width = `${w}px`;
   const size = { w, h: Math.max(...list.map((c) => c.offsetHeight)) };
-  const { points, rx, ry } = arenaLayout(n, width, me >= 0, size);
+  let maxRy = Infinity;
+  if (WIDE_STAGE.matches) {
+    const top = cards.getBoundingClientRect().top + window.scrollY;
+    maxRy = Math.max(0, (window.innerHeight - top - WIDE_STAGE_BOTTOM - size.h) / 2);
+  }
+  const { points, rx, ry } = arenaLayout(n, width, me >= 0, size, maxRy);
   cards.style.height = `${Math.round(2 * ry + size.h)}px`;
   list.forEach((card, i) => {
     const seat = (i - Math.max(me, 0) + n) % n;
@@ -1798,7 +1811,10 @@ function canChat(room) {
 function renderChatButton() {
   const allowed = canChat(state.room);
   $('btn-chat').hidden = !allowed;
-  const open = allowed && readStorage('dbg.chatBar') !== 'off';
+  // 넓은 화면(노트북을 빔으로 띄운 관전 화면)에서는 빠른 말 줄이 대결창을 가리지 않게 기본으로 닫아 둔다.
+  // 💬로 열면 그 선택(dbg.chatBar = on)을 따른다.
+  const pref = readStorage('dbg.chatBar');
+  const open = allowed && (WIDE_STAGE.matches ? pref === 'on' : pref !== 'off');
   applyChatOpen(open);
   if (allowed) renderQuickChats();
 }
