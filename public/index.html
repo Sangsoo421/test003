@@ -38,14 +38,15 @@
     <!-- S-01 시작 -->
     <section id="screen-start" class="screen screen-start" aria-labelledby="start-title">
       <div class="hero">
-        <div class="ki-orb" aria-hidden="true"><span>氣</span></div>
+        <div id="ki-orb" class="ki-orb" aria-hidden="true"><span>氣</span></div>
         <h2 id="start-title" class="game-title" tabindex="-1">드래곤볼 게임</h2>
         <p class="practice-badge">🥋 연습 게임</p>
+        <p id="observer-badge" class="observer-badge" hidden>👀 관전 모드</p>
         <p class="tagline">아·막·파! 친구들과 각자 휴대폰으로 즐기는 기 모으기 배틀</p>
       </div>
       <section class="practice-rooms" aria-labelledby="practice-title">
         <h3 id="practice-title" class="practice-title">내 사업부 연습방에 들어가세요</h3>
-        <p class="hint">먼저 들어온 사람이 방장이 돼요. 방마다 최대 8명.</p>
+        <p id="practice-hint" class="hint">먼저 들어온 사람이 방장이 돼요. 방마다 최대 8명.</p>
         <div id="practice-grid" class="practice-grid"></div>
       </section>
       <p id="start-error" class="error" role="alert"></p>
@@ -238,7 +239,7 @@
       <p id="out-notice" class="notice notice-out" hidden><strong>아웃되었습니다.</strong> 남은 사람들의 대결을 관전해요.</p>
       <p id="spectator-notice" class="notice" hidden><strong>관전 중</strong> 게임이 진행 중이라 다음 게임부터 참가해요.</p>
       <p id="host-only-notice" class="notice" hidden><strong>🎙️ 진행 중</strong> 모두 선택하면 결과 확인을 눌러 주세요.</p>
-      <p id="watch-notice" class="notice" hidden><strong>👀 관전 중</strong> 채팅을 하며 응원해 주세요.</p>
+      <p id="watch-notice" class="notice" hidden><strong>👀 관전 중</strong> 게임에는 참가하지 않고 지켜보고 있어요.</p>
       <p id="team-block" class="notice" hidden></p>
 
       <div id="choice-area" class="stack" hidden>

@@ -139,10 +139,10 @@ test.describe('보안·입력 처리', () => {
       { nickname: '<b>x</b>', avatarId: { toString: 1 } },
       { avatarId: '__proto__' },
       { avatarId: 'char-03', role: '__proto__' },
-      { division: NAMES[1], role: 'spectator', avatarId: 'char-03', hostOnly: 'yes' },
+      { division: NAMES[1], role: 'host', avatarId: 'char-03', hostOnly: 'yes' },
     ]) {
       const res = await evil.emitAck('room:join', { code, ...payload });
-      // v3(연습 게임)에는 관전 입장도 없다
+      // 관전(운영자 관전 모드)은 받지만, 여기 보낸 것은 모두 잘못된 입장이다
       expect(res.ok, JSON.stringify(payload)).toBe(false);
     }
     expect(await evil.evaluate(() => state.room)).toBe(null); // 아무 입장도 받아들여지지 않았다

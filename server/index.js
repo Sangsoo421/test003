@@ -373,7 +373,7 @@ io.on('connection', (socket) => {
         return reply(ack, { ok: false, error: '진행만 하기는 방을 만든 사람(호스트)만 고를 수 있습니다.' });
       }
       // 방을 만든 사람은 순수 관전자가 될 수 없다 (그러면 진행할 사람이 없다). 진행만 하기를 쓴다.
-      if (role === 'spectator' && secret === room.creatorSecret) {
+      if (role === 'spectator' && room.creatorSecret && secret === room.creatorSecret) {
         return reply(ack, { ok: false, error: '방을 만든 사람은 관전 대신 "진행만 하기"를 골라 주세요.' });
       }
       const result = rooms.joinRoom(room, { secret, division, avatarId, role });

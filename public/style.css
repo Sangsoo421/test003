@@ -531,6 +531,9 @@ legend {
   background: radial-gradient(circle at 35% 30%, #fff6c9, var(--accent) 35%, var(--primary) 70%, #b34a00);
   box-shadow: 0 0 40px rgb(255 190 80 / 70%), 0 0 90px rgb(92 200 255 / 25%);
   animation: orb-pulse 2.4s ease-in-out infinite;
+  touch-action: manipulation; /* 운영자 관전 모드: 빠르게 5번 눌러도 확대되지 않게 */
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .ki-orb span {
@@ -625,6 +628,27 @@ legend {
   border-radius: var(--radius-pill);
   color: var(--accent);
   font-weight: 700;
+}
+
+/* 운영자 관전 모드 (氣 구슬 5번) */
+.observer-badge {
+  display: inline-block;
+  margin: 0 0 var(--sp-2);
+  padding: var(--sp-1) var(--sp-3);
+  border: 2px dashed var(--info, #5cc8ff);
+  border-radius: var(--radius-pill);
+  color: var(--info, #5cc8ff);
+  font-weight: 800;
+}
+
+.practice-watch {
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  color: var(--info, #5cc8ff);
+}
+
+body.observer-mode .practice-btn {
+  border-style: dashed;
 }
 
 /* ---------- S-02 입장 ---------- */

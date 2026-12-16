@@ -12,7 +12,7 @@ const CODE_LENGTH = 6;
 const NICKNAME_MAX = 10;
 const AVATAR_COUNT = 20;
 const MAX_PLAYERS = 8;
-const MAX_SPECTATORS = 0; // v3(연습 게임)에는 관전이 없다. 참가자는 최대 8명.
+const MAX_SPECTATORS = 5; // v3(연습 게임): 운영자용 숨은 관전 모드로만 들어온다. 참가자는 최대 8명.
 
 // 이름 대신 고르는 사업부. 참가자는 사업부 하나에 한 명, 관전자는 같은 사업부를 여럿이 고를 수 있다.
 // public/app.js에도 같은 목록이 있다 (단위 테스트가 같은지 확인).
@@ -194,7 +194,7 @@ function parseDivision(value) {
 // 입장: 닉네임 대신 사업부를 고른다. 이름은 서버가 정한다.
 // - player: 사업부 이름 그대로 (사업부마다 한 명)
 // - host: 진행만 하는 방장 "○○ 방장"
-// - spectator: v3(연습 게임)에서는 받지 않는다 (MAX_SPECTATORS = 0)
+// - spectator: 운영자 관전 (시작 화면의 氣 구슬을 5번 눌러 켠다). 캐릭터 없이 "관전N"
 const HOST_NAME = '진행자';
 
 function joinRoom(room, { secret, avatarId, role = 'player', id }) {
@@ -210,8 +210,8 @@ function joinRoom(room, { secret, avatarId, role = 'player', id }) {
     if (takenAvatars(room).includes(avatarId)) return { error: '다른 참가자가 먼저 고른 캐릭터입니다. 다른 캐릭터를 골라 주세요.' };
     return addPlayer(room, { secret, nickname: name, avatarId, playing: true, division: null, ...extra });
   }
-  // v3(연습 게임): 관전 입장은 받지 않는다.
-  if (spectatorsFull(room)) return { error: `연습 게임은 관전 없이 최대 ${MAX_PLAYERS}명까지 참가해요.` };
+  // v3(연습 게임): 관전은 운영자용. 방마다 최대 MAX_SPECTATORS명.
+  if (spectatorsFull(room)) return { error: `관전자가 가득 찼습니다. (최대 ${MAX_SPECTATORS}명)` };
   const used = new Set(room.players.map((p) => nicknameKey(p.nickname)));
   let n = 1;
   while (used.has(nicknameKey(`관전${n}`))) n += 1;

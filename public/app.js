@@ -1,6 +1,6 @@
 'use strict';
 
-const MAX_SPECTATORS = 0; // v3(연습 게임)에는 관전이 없다.
+const MAX_SPECTATORS = 5; // v3(연습 게임): 운영자 관전 모드로만 들어온다 (서버와 같은 값).
 // 이름 대신 고르는 사업부. server/rooms.js에도 같은 목록이 있다 (단위 테스트가 같은지 확인).
 const DIVISIONS = [
   '선강사업부',
@@ -313,7 +313,11 @@ function renderPracticeRooms(list) {
       status.className = 'practice-status';
       status.textContent = practiceStatusText(r);
       btn.append(name, status);
-      btn.setAttribute('aria-label', `${r.division} 연습방, ${status.textContent.replace(/^\S+ /, '')}`);
+      if (observerMode()) btn.append(el('span', '👀 관전하기', 'practice-watch'));
+      btn.setAttribute(
+        'aria-label',
+        `${r.division} 연습방${observerMode() ? ' 관전하기' : ''}, ${status.textContent.replace(/^\S+ /, '')}`,
+      );
       return btn;
     }),
   );
@@ -323,7 +327,10 @@ function loadPracticeRooms() {
   clearTimeout(practiceTimer);
   if ($('screen-start').hidden) return;
   socket.emit('practice:list', (res) => {
-    if (res && res.ok) renderPracticeRooms(res.rooms);
+    if (res && res.ok) {
+      state.practiceList = res.rooms;
+      renderPracticeRooms(res.rooms);
+    }
     practiceTimer = setTimeout(loadPracticeRooms, PRACTICE_REFRESH_MS);
   });
 }
@@ -333,8 +340,41 @@ $('practice-grid').addEventListener('click', (e) => {
   if (!btn) return;
   const code = btn.dataset.practice;
   history.pushState(null, '', `/room/${code}`);
-  enterRoom(code);
+  enterRoom(code, { observe: observerMode() });
 });
+
+// ---------- 운영자 관전 모드 (v3) ----------
+// 시작 화면의 氣 구슬을 3초 안에 5번 누르면 켜지고, 다시 5번 누르면 꺼진다 (이 기기에 기억: dbg.observer).
+// 켜져 있으면 연습방 버튼이 "관전하기"가 되고, 누르면 캐릭터 없이 관전자로 바로 들어간다.
+const OBSERVER_TAPS = 5;
+const OBSERVER_TAP_WINDOW_MS = 3000;
+let observerTaps = [];
+
+function observerMode() {
+  return readStorage('dbg.observer') === 'on';
+}
+
+function renderObserverMode() {
+  const on = observerMode();
+  $('observer-badge').hidden = !on;
+  $('practice-title').textContent = on ? '관전할 사업부 연습방을 고르세요' : '내 사업부 연습방에 들어가세요';
+  $('practice-hint').textContent = on
+    ? '캐릭터 없이 관전자로 들어가요. 게임에는 참가하지 않아요.'
+    : '먼저 들어온 사람이 방장이 돼요. 방마다 최대 8명.';
+  document.body.classList.toggle('observer-mode', on);
+}
+
+$('ki-orb').addEventListener('click', () => {
+  const now = performance.now();
+  observerTaps = [...observerTaps.filter((t) => now - t < OBSERVER_TAP_WINDOW_MS), now];
+  if (observerTaps.length < OBSERVER_TAPS) return;
+  observerTaps = [];
+  writeStorage('dbg.observer', observerMode() ? 'off' : 'on');
+  renderObserverMode();
+  $('start-error').textContent = observerMode() ? '👀 관전 모드를 켰어요.' : '관전 모드를 껐어요.';
+  if (state.practiceList) renderPracticeRooms(state.practiceList);
+});
+renderObserverMode();
 
 // 방 이름: 연습방은 사업부 이름, 따로 만든 방은 코드
 function roomLabel(code, division) {
@@ -342,12 +382,17 @@ function roomLabel(code, division) {
 }
 
 // ---------- 방 들어가기 ----------
-function enterRoom(code) {
+function enterRoom(code, { observe = false } = {}) {
   state.code = code;
   socket.emit('room:enter', { code }, (res) => {
     if (!res || !res.ok) return goStart(res && res.error);
     // 이미 참가한 사람은 서버가 room:state를 보내 자리로 돌려보낸다 (F-06).
-    if (!res.member) showJoin(res);
+    if (res.member) return;
+    if (!observe) return showJoin(res);
+    // 운영자 관전 모드: 입장 화면 없이 관전자로 들어간다.
+    socket.emit('room:join', { code, role: 'spectator' }, (r) => {
+      if (!r || !r.ok) goStart(r && r.error);
+    });
   });
 }
 
@@ -540,7 +585,7 @@ function renderLobby(room) {
 function renderSpectatorCount(room, node) {
   const watchers = room.players.filter((p) => p.spectator && !p.left);
   node.hidden = !watchers.length;
-  node.textContent = watchers.length ? `👀 관전 ${watchers.length}명 / 최대 ${MAX_SPECTATORS}명` : '';
+  node.textContent = watchers.length ? `👀 관전 ${watchers.length}명` : '';
 }
 
 function shareLink(room) {

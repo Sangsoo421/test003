@@ -65,6 +65,67 @@ test.describe('F-01 ~ F-02 방 만들기와 공유', () => {
     await expect(C.locator('.practice-btn', { hasText: '선강사업부' }).locator('.practice-status')).toHaveText('⚪ 비어 있음');
   });
 
+  test('@smoke v3 운영자 관전 모드: 氣 구슬을 5번 누르면 켜지고, 연습방에 캐릭터 없이 관전자로 들어가 경기를 본다', async ({ game }) => {
+    // 노무지원총괄 연습방(PRACTG)에서 두 사람이 게임을 한다
+    const A = await game.player('A');
+    const B = await game.player('B');
+    await A.join('PRACTG', null, 0);
+    await B.join('PRACTG', null, 1);
+
+    const O = await game.player('O');
+    await O.goto(`${game.base}/`);
+    await O.waitScreen('screen-start');
+    await expect(O.locator('#observer-badge')).toBeHidden();
+    // 4번은 아무 일 없음, 3초가 지나면 다시 센다
+    for (let i = 0; i < 4; i++) await O.click('#ki-orb');
+    await expect(O.locator('#observer-badge')).toBeHidden();
+    await O.click('#ki-orb');
+    await expect(O.locator('#observer-badge')).toBeVisible();
+    await expect(O.locator('#practice-title')).toHaveText('관전할 사업부 연습방을 고르세요');
+    const room = O.locator('.practice-btn', { hasText: '노무지원총괄' });
+    await expect(room.locator('.practice-watch')).toHaveText('👀 관전하기');
+    // 새로고침해도 이 기기에서는 켜져 있다
+    await O.reload();
+    await O.waitScreen('screen-start');
+    await expect(O.locator('#observer-badge')).toBeVisible();
+
+    await O.locator('.practice-btn', { hasText: '노무지원총괄' }).click();
+    // 입장 화면 없이 바로 들어간다 (처음이면 룰 안내가 먼저 뜬다)
+    await O.locator('#app > .screen:not([hidden]):not(#screen-start)').waitFor();
+    expect(await O.locator('#screen-join').isHidden()).toBe(true);
+    await O.closeRulesIfShown();
+    await O.waitScreen('screen-lobby');
+    const self = await O.evaluate(() => state.room.players.find((p) => p.id === state.room.you));
+    expect(self).toMatchObject({ spectator: true, playing: false, avatarId: null, nickname: '관전1' });
+    expect(await O.evaluate(() => state.room.isHost)).toBe(false);
+    await expect(A.locator('#lobby-players li')).toHaveCount(2); // 참가자 목록에는 없음
+    await expect(A.locator('#lobby-spectators')).toHaveText('👀 관전 1명');
+    // 시작 화면 목록에서도 참가자 수에 세지 않는다
+    const C = await game.player('C');
+    await C.goto(`${game.base}/`);
+    await expect(C.locator('.practice-btn', { hasText: '노무지원총괄' }).locator('.practice-status')).toHaveText('🟢 2명 대기 중');
+
+    // 게임을 지켜본다: 고르는 칸 없이 관전 안내, 결과 공개도 같이 본다
+    await A.click('#btn-start');
+    await O.waitScreen('screen-round');
+    await expect(O.locator('#watch-notice')).toBeVisible();
+    await expect(O.locator('#choice-area')).toBeHidden();
+    const sub = await O.emitAck('round:submit', { round: 1, skill: '아' });
+    expect(sub.ok).toBeFalsy();
+    await game.round(A, [[A, '아'], [B, '아']], [A, B, O]);
+    await O.waitScreen('screen-reveal');
+
+    // 다시 5번 누르면 꺼진다
+    const O2 = await game.player('O2');
+    await O2.goto(`${game.base}/`);
+    await O2.waitScreen('screen-start');
+    for (let i = 0; i < 5; i++) await O2.click('#ki-orb');
+    await expect(O2.locator('#observer-badge')).toBeVisible();
+    for (let i = 0; i < 5; i++) await O2.click('#ki-orb');
+    await expect(O2.locator('#observer-badge')).toBeHidden();
+    await expect(O2.locator('.practice-watch')).toHaveCount(0);
+  });
+
   test('F-02 링크 복사 버튼과 QR 코드가 같은 링크(내부 IP)를 담는다', async ({ game }) => {
     const host = await game.player('호스트', { context: { permissions: ['clipboard-read', 'clipboard-write'] } });
     const code = await host.createRoom('호스트', 0);
@@ -136,7 +197,7 @@ test.describe('F-03 ~ F-04 닉네임과 캐릭터', () => {
     await expect(host.locator('#lobby-players li')).toHaveCount(2);
   });
 
-  test('v3 연습 게임: 관전만 하기가 없고, 서버도 관전 입장을 거부', async ({ game }) => {
+  test('v3 연습 게임: 입장 화면에 관전 고르기가 없고, 관전은 운영자 관전 모드로만', async ({ game }) => {
     const { code, host } = await game.lobby(2);
     const w = await game.player('관전');
     await w.goto(`${game.base}/room/${code}`);
@@ -144,10 +205,10 @@ test.describe('F-03 ~ F-04 닉네임과 캐릭터', () => {
     await expect(w.locator('#role-spectator')).toHaveCount(0);
     await expect(w.locator('input[name="join-role"]')).toHaveCount(1); // 게임 참가뿐
     await expect(w.locator('#role-player')).toBeChecked();
+    // 관전은 운영자 관전 모드(시작 화면 氣 구슬 5번)로만 들어온다. 참가자 수에는 세지 않는다.
     const res = await w.emitAck('room:join', { code, role: 'spectator' });
-    expect(res.ok).toBe(false);
-    expect(res.error).toContain('관전 없이 최대 8명');
-    await expect(host.locator('#lobby-spectators')).toBeHidden();
+    expect(res.ok).toBe(true);
+    await expect(host.locator('#lobby-spectators')).toHaveText('👀 관전 1명');
     await expect(host.locator('#lobby-count')).toHaveText('참가자 2명 / 최대 8명');
   });
 
@@ -191,7 +252,7 @@ test.describe('F-03 ~ F-04 닉네임과 캐릭터', () => {
     expect(loser.error).toContain('먼저 고른 캐릭터');
   });
 
-  test('최대 8명: 9번째는 입장할 수 없고(관전 없음), 서버도 거부', async ({ game }) => {
+  test('최대 8명: 9번째는 참가할 수 없고 서버도 거부 (운영자 관전은 따로)', async ({ game }) => {
     const { code, host } = await game.lobby(8);
     await expect(host.locator('#lobby-count')).toHaveText('참가자 8명 / 최대 8명');
     const ninth = await game.player('아홉째');
@@ -203,7 +264,7 @@ test.describe('F-03 ~ F-04 닉네임과 캐릭터', () => {
     const res = await ninth.emitAck('room:join', { code, division: NAMES[0], avatarId: 'char-20', role: 'player' });
     expect(res.ok).toBe(false);
     expect(res.error).toContain('가득');
-    expect((await ninth.emitAck('room:join', { code, role: 'spectator' })).ok).toBe(false);
+    expect((await ninth.emitAck('room:join', { code, role: 'spectator' })).ok, '운영자 관전은 참가자 8명과 따로').toBe(true);
     await expect(host.locator('#lobby-players li')).toHaveCount(8);
   });
 });

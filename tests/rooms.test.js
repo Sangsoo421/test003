@@ -1,6 +1,6 @@
 'use strict';
 
-// v3(연습 게임): 캐릭터 이름으로 입장하기, 관전 입장 없음(참가자 최대 8명), 진행만 하는 방장
+// v3(연습 게임): 캐릭터 이름으로 입장하기, 참가자 최대 8명, 운영자 관전(최대 5명), 진행만 하기 없음
 // 관전자용 코드(채팅·말풍선)는 v2와 같이 남아 있으므로, 그 테스트는 addPlayer로 관전자를 직접 만든다.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -12,7 +12,7 @@ const chat = require('../server/chat');
 
 const D = rooms.DIVISIONS;
 const avatar = (i) => rooms.avatarIds()[i];
-// v3에서는 joinRoom으로 관전 입장을 할 수 없다. 남아 있는 관전자용 코드를 시험할 때만 쓴다.
+// 관전자를 addPlayer로 바로 만든다 (채팅·말풍선 테스트용).
 const legacySpectator = (room, secret) => {
   const n = rooms.spectators(room).length + 1;
   return rooms.addPlayer(room, { secret, nickname: `관전${n}`, playing: false, spectator: true });
@@ -48,18 +48,33 @@ test('v3 참가자: 사업부 없이 고른 캐릭터 이름이 내 이름, 같�
   assert.match(rooms.joinRoom(room, { secret: 's-d', avatarId: avatar(4), role: 'king' }).error, /입장 방법/);
 });
 
-test('v3: 8명이 참가하면 가득 참, 관전 입장은 받지 않음', () => {
+test('v3: 8명이 참가하면 가득 참, 운영자 관전은 참가자와 따로 최대 5명', () => {
   const room = rooms.createRoom('div-secret-2');
   assert.equal(rooms.MAX_PLAYERS, 8);
-  assert.equal(rooms.MAX_SPECTATORS, 0);
-  assert.match(rooms.joinRoom(room, { secret: 'w-0', role: 'spectator' }).error, /관전 없이 최대 8명/);
+  assert.equal(rooms.MAX_SPECTATORS, 5);
+  const w = rooms.joinRoom(room, { secret: 'w-0', role: 'spectator', avatarId: avatar(0) });
+  assert.equal(w.player.nickname, '관전1');
+  assert.equal(w.player.spectator, true);
+  assert.equal(w.player.playing, false);
+  assert.equal(w.player.avatarId, null, '관전자는 캐릭터를 차지하지 않음');
   for (let i = 0; i < 8; i++) assert.ok(rooms.joinRoom(room, { secret: `p-${i}`, avatarId: avatar(i) }).player);
   assert.ok(rooms.isFull(room));
   const full = rooms.joinRoom(room, { secret: 'p-9', avatarId: avatar(9) }).error;
   assert.match(full, /가득/);
-  assert.doesNotMatch(full, /관전/);
-  assert.match(rooms.joinRoom(room, { secret: 'w-1', role: 'spectator' }).error, /관전 없이/);
-  assert.equal(room.players.length, 8);
+  for (let i = 1; i < 5; i++) assert.ok(rooms.joinRoom(room, { secret: `w-${i}`, role: 'spectator' }).player);
+  assert.match(rooms.joinRoom(room, { secret: 'w-5', role: 'spectator' }).error, /관전자가 가득/);
+  assert.equal(rooms.playingPlayers(room).length, 8);
+  assert.equal(rooms.spectators(room).length, 5);
+});
+
+test('v3 연습방: 관전자만 있으면 빈 방으로 보이고, 관전자는 방장이 되지 않음', () => {
+  const room = rooms.openRoom('PRACTB');
+  assert.ok(rooms.joinRoom(room, { secret: 'obs', role: 'spectator' }).player);
+  const row = rooms.practiceRooms().find((r) => r.code === 'PRACTB');
+  assert.equal(row.players, 0);
+  assert.equal(row.status, 'empty');
+  assert.equal(rooms.transferHost(room, null), null, '관전자에게는 방장이 넘어가지 않음');
+  rooms.deleteRoom('PRACTB');
 });
 
 test('v3: 진행만 하기(role host, 예전 hostOnly)는 받지 않음, 방이 비어 있어도', () => {
