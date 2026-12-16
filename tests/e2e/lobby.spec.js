@@ -77,9 +77,9 @@ test.describe('F-01 ~ F-02 방 만들기와 공유', () => {
     await O.waitScreen('screen-start');
     await expect(O.locator('#observer-badge')).toBeHidden();
     // 4번은 아무 일 없음, 3초가 지나면 다시 센다
-    for (let i = 0; i < 4; i++) await O.click('#ki-orb');
+    for (let i = 0; i < 4; i++) await O.locator('#ki-orb').click({ force: true }); // 구슬이 계속 맥동해서 stable을 기다리지 않는다
     await expect(O.locator('#observer-badge')).toBeHidden();
-    await O.click('#ki-orb');
+    await O.locator('#ki-orb').click({ force: true }); // 구슬이 계속 맥동해서 stable을 기다리지 않는다
     await expect(O.locator('#observer-badge')).toBeVisible();
     await expect(O.locator('#practice-title')).toHaveText('관전할 사업부 연습방을 고르세요');
     const room = O.locator('.practice-btn', { hasText: '노무지원총괄' });
@@ -119,9 +119,9 @@ test.describe('F-01 ~ F-02 방 만들기와 공유', () => {
     const O2 = await game.player('O2');
     await O2.goto(`${game.base}/`);
     await O2.waitScreen('screen-start');
-    for (let i = 0; i < 5; i++) await O2.click('#ki-orb');
+    for (let i = 0; i < 5; i++) await O2.locator('#ki-orb').click({ force: true }); // 구슬이 계속 맥동해서 stable을 기다리지 않는다
     await expect(O2.locator('#observer-badge')).toBeVisible();
-    for (let i = 0; i < 5; i++) await O2.click('#ki-orb');
+    for (let i = 0; i < 5; i++) await O2.locator('#ki-orb').click({ force: true }); // 구슬이 계속 맥동해서 stable을 기다리지 않는다
     await expect(O2.locator('#observer-badge')).toBeHidden();
     await expect(O2.locator('.practice-watch')).toHaveCount(0);
   });
